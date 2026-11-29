@@ -62,12 +62,14 @@ export function GoogleClassroomSettings() {
       try {
         const config = await api.config();
         if (!active) return;
-        setEnabled(config.googleEnabled);
-        if (config.googleEnabled) {
-          const next = await api.googleStatus();
-          if (!active) return;
-          setStatus(next);
+        if (!config.googleEnabled) {
+          setEnabled(false);
+          return;
         }
+        const next = await api.googleStatus();
+        if (!active) return;
+        setStatus(next);
+        setEnabled(true);
       } catch (e) {
         if (!active) return;
         setEnabled(false);
@@ -152,7 +154,7 @@ export function GoogleClassroomSettings() {
     });
   };
 
-  if (enabled !== true) return null;
+  if (enabled !== true || !status) return null;
 
   return (
     <Section title={t.settings.googleClassroom.title} text={t.settings.googleClassroom.text}>
@@ -176,7 +178,7 @@ export function GoogleClassroomSettings() {
 
       {!status?.connected ? (
         <div>
-          <Button variant="primary" icon="link" loading={busy} disabled={enabled === null} onClick={() => void connect()}>
+          <Button variant="primary" icon="link" loading={busy} onClick={() => void connect()}>
             {t.settings.googleClassroom.connect}
           </Button>
         </div>

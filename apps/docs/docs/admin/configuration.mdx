@@ -69,7 +69,47 @@ The sender is `noreply@<DOMAIN>`; your mail provider must allow the domain for t
 
 ## Google Classroom (optional)
 
-To import Classroom assignment deadlines, create a Google OAuth client and set **both** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Register `${SITE_URL}/api/integrations/google/callback` as an authorized redirect URI. With either value missing, the connection stays hidden.
+Students can connect their **own** Google Classroom account so that assignment due dates appear as deadlines in Study Manager. You need one Google Cloud project with an OAuth client for your installation. Set **both** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; with either value missing, the connection stays hidden.
+
+The Google Cloud Console steps below could not be tried while writing these docs (no Google account was available); Google changes labels and screens from time to time. The commands for your own installation follow the same pattern as the rest of these docs.
+
+1. **Create a project** at `https://console.cloud.google.com/projectcreate`, e.g. `study-manager-classroom`. Note the project ID.
+2. **Enable the Classroom API**: *APIs & Services → Library → Google Classroom API → Enable*.
+3. **Configure the consent screen**: *APIs & Services → OAuth consent screen*. Choose User Type **External** and publishing status **Testing**. Enter an app name such as `Study Manager`, your address as user support and developer contact, and add these two scopes if the console asks you to choose them: `https://www.googleapis.com/auth/classroom.courses.readonly` and `https://www.googleapis.com/auth/classroom.coursework.me.readonly`. Those are exactly the scopes Study Manager requests: the course list and the signed-in student's own coursework, no mail, profile or Calendar access.
+4. **Add test users**: under **Test users** on the same screen, add every Google account that may connect. In Testing mode nobody else can grant access, and Google limits the number of test users.
+5. **Create the OAuth client**: *APIs & Services → Credentials → Create credentials → OAuth client ID → Web application*. Under **Authorized redirect URIs** add exactly the value of `SITE_URL` from your `.env` plus the callback path, with `https://` and no trailing slash:
+
+   ```
+   ${SITE_URL}/api/integrations/google/callback
+   ```
+
+   For `SITE_URL=https://study.example.org`, that is `https://study.example.org/api/integrations/google/callback`. Copy the **Client ID** and **Client secret** shown afterwards.
+
+6. **Put the two values in `.env`**, in the folder next to `docker-compose.yml`:
+
+   ```sh
+   # .env – never commit this file
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   ```
+
+   Then recreate the server and watch its log:
+
+   ```sh
+   docker compose up -d
+   docker compose logs server
+   ```
+
+To check your installation (replace the address with your own):
+
+```sh
+grep '^SITE_URL=' .env
+curl -fsS https://study.example.org/api/config | grep -o '"googleEnabled":[^,}]*'
+```
+
+The second command should print `"googleEnabled":true`. If it prints `false`, one of the two variables is missing and the settings section is hidden.
+
+**Testing mode and going public.** Google expires the connection roughly weekly in Testing mode; students then see **Reconnect** under *Settings → Calendar* and approve the request again ([Google Classroom](/users/google-classroom)). For a public deployment you must publish the app and pass Google's OAuth verification: Classroom scopes are sensitive or restricted and may require a video demo and a security assessment. Until then keep the app in Testing mode and add only people you know as test users.
 
 ## Images
 

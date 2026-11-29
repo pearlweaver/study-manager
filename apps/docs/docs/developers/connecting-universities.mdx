@@ -21,6 +21,7 @@ Courses, documents, deadlines, tasks, notes, flashcards, search, lecture mode, t
 | **Semester scheme** | `WiSe26-27`, `SoSe26` (German system; winter term from October) | `semesterOf` in `apps/web/src/i18n/index.ts` |
 | **Language** | Interface and mails in English and German, chosen per user; courses have their own language for what is written into them; the instructions for Claude are English and tell it which language to use | `apps/web/src/i18n/`, `apps/server/src/http/mails.ts`, `apps/server/src/mcp/server.ts` |
 | **Time zone** | Default `Europe/Berlin`, adjustable with `TZ` | `config.ts` |
+| **Google Classroom deadlines** | Assignment due dates become deadlines; a Google course is matched to a Study Manager course through the same title suggestion as timetable feeds, then confirmed in the settings | `feeds.ts::suggestCourse`, `apps/server/src/domain/googleCoursework.ts` (`courseworkDeadline`), `apps/web/src/views/GoogleClassroomSettings.tsx`, [Google Classroom](/users/google-classroom) |
 
 ## Ideas for contributions
 

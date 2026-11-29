@@ -57,11 +57,12 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
     async callback(state: string, code: string): Promise<void> {
       if (!state) throw invalid("bad_state");
       const hash = stateHash(state);
-      const [row] = await db.select().from(googleOauthStates).where(eq(googleOauthStates.stateHash, hash));
-      if (!row) throw invalid("unknown_state");
-      // Single use: the state is gone before Google is called, even on failure.
-      await db.delete(googleOauthStates).where(eq(googleOauthStates.stateHash, hash));
-      if (row.expiresAt.getTime() <= Date.now()) throw invalid("bad_state");
+      // Consume the state atomically: only one callback can claim the row.
+      // Unknown, expired and replayed states are indistinguishable to callers.
+      const [row] = await db.delete(googleOauthStates)
+        .where(eq(googleOauthStates.stateHash, hash))
+        .returning();
+      if (!row || row.expiresAt.getTime() <= Date.now()) throw invalid("unknown_state");
       if (!code) throw invalid("google_denied");
 
       const tokens = await options.client.exchangeCode(code, redirectUri);

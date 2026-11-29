@@ -114,8 +114,21 @@ it("rejects replayed, unknown and expired states", async () => {
   await w.db.insert(googleOauthStates).values({ stateHash: hash(expired), userId, expiresAt: new Date(Date.now() - 60_000) });
   const old = await callback(expired);
   expect(old.statusCode).toBe(400);
-  expect(old.json().code).toBe("bad_state");
+  expect(old.json().code).toBe("unknown_state");
   expect(await w.db.select().from(googleOauthStates).where(eq(googleOauthStates.stateHash, hash(expired)))).toEqual([]);
+});
+
+it("consumes a state only once when two callbacks race", async () => {
+  const userId = await w.user("Sina");
+  const state = await start(userId);
+  vi.mocked(client.exchangeCode).mockClear();
+
+  const responses = await Promise.all([callback(state), callback(state)]);
+  expect(responses.map((response) => response.statusCode).sort((a, b) => a - b)).toEqual([302, 400]);
+  const rejected = responses.find((response) => response.statusCode === 400)!;
+  expect(rejected.json().code).toBe("unknown_state");
+  expect(client.exchangeCode).toHaveBeenCalledTimes(1);
+  expect(await w.db.select().from(googleConnections).where(eq(googleConnections.userId, userId))).toHaveLength(1);
 });
 
 it("redirects a denied consent to the settings page with an error", async () => {

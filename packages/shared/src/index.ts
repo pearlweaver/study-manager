@@ -128,6 +128,32 @@ export type TaskDraft = z.infer<typeof taskDraftSchema>;
 /** How long a task planned at a time but without an estimate is blocked out. */
 export const DEFAULT_SLOT_MINUTES = 60;
 
+// --- Google Classroom ---------------------------------------------------
+
+/** Which subject a Classroom course feeds, and whether its work is imported. */
+export interface GoogleMappingDraft {
+  googleCourseId: string;
+  courseId: string | null;
+  import: boolean;
+}
+
+/** What the settings page needs to show the Classroom connection. */
+export interface GoogleStatus {
+  connected: boolean;
+  status: "active" | "reconnect_required" | null;
+  lastSyncedAt: string | null;
+  error: string | null;
+  courses: {
+    googleCourseId: string;
+    name: string;
+    courseId: string | null;
+    import: boolean;
+    suggestedCourseId: string | null;
+  }[];
+  availableCourses: { id: string; title: string }[];
+  imported: number;
+}
+
 // --- Calendar subscriptions ---------------------------------------------
 
 export const feedDraftSchema = z.object({

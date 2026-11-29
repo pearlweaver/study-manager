@@ -21,6 +21,9 @@ const services = buildServices({
   siteUrl: config.SITE_URL,
   anonKey: config.ANON_KEY,
   mailEnabled: !!config.SMTP_HOST,
+  googleClientId: config.GOOGLE_CLIENT_ID,
+  googleClientSecret: config.GOOGLE_CLIENT_SECRET,
+  appSecret: config.APP_SECRET,
 });
 
 const app = await buildApp(services, { extend: (instance) => mountMcp(instance, services) });

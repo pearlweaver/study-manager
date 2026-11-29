@@ -10,6 +10,7 @@ import { adminRoutes } from "./routes/admin.ts";
 import { calendarRoutes } from "./routes/calendar.ts";
 import { courseRoutes } from "./routes/courses.ts";
 import { fileRoutes } from "./routes/files.ts";
+import { googleRoutes } from "./routes/google.ts";
 import { learningRoutes } from "./routes/learning.ts";
 import { meRoutes } from "./routes/me.ts";
 import { planningRoutes } from "./routes/planning.ts";
@@ -130,6 +131,7 @@ export async function buildApp(services: Services, extras: AppExtras = {}) {
   await app.register(fileRoutes(services));
   await app.register(planningRoutes(services));
   await app.register(calendarRoutes(services));
+  await app.register(googleRoutes(services));
   await app.register(learningRoutes(services));
   await extras.extend?.(app);
   return app;

@@ -1,0 +1,211 @@
+// Small typed client for the fixed Google endpoints. No caller-supplied URL is
+// ever fetched; course ids only go into an encoded path segment.
+const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
+const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
+const CLASSROOM_ENDPOINT = "https://classroom.googleapis.com/v1";
+const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
+const SCOPES = [
+  "https://www.googleapis.com/auth/classroom.courses.readonly",
+  "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
+];
+const TIMEOUT_MS = 15_000;
+// Same ceiling as the other server fetch limit (fetchPublicText); Classroom
+// pages are far smaller, so a bigger reply is a bug or an abuse attempt.
+const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+export interface GoogleCourse {
+  id: string;
+  name: string;
+  timeZone: string;
+}
+
+export interface GoogleCoursework {
+  id: string;
+  courseId: string;
+  title: string;
+  description?: string;
+  dueDate?: { year: number; month: number; day: number };
+  dueTime?: { hours: number; minutes: number };
+  alternateLink?: string;
+  updateTime?: string;
+  state?: string;
+}
+
+export interface GoogleTokens {
+  accessToken: string;
+  refreshToken?: string;
+  expiresIn?: number;
+  scope?: string;
+}
+
+export interface GoogleClient {
+  authorizeUrl(state: string, redirectUri: string, reconnect: boolean): string;
+  exchangeCode(code: string, redirectUri: string): Promise<GoogleTokens>;
+  refresh(refreshToken: string): Promise<GoogleTokens>;
+  listCourses(accessToken: string): Promise<GoogleCourse[]>;
+  listCoursework(accessToken: string, courseId: string): Promise<GoogleCoursework[]>;
+  revoke(accessToken: string): Promise<void>;
+}
+
+/** `code` is the Google error (`invalid_grant`) or, failing that, a status name. */
+export class GoogleApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message?: string,
+  ) {
+    super(message ?? code);
+    this.name = "GoogleApiError";
+  }
+}
+
+type Json = Record<string, unknown>;
+
+/** Read a bounded body before parsing it; never parse an oversized reply. */
+async function readJson(response: Response): Promise<Json> {
+  const reader = response.body?.getReader();
+  if (!reader) return {};
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_RESPONSE_BYTES) {
+      await reader.cancel();
+      throw new GoogleApiError(413, "response_too_large", `Google API response exceeds ${MAX_RESPONSE_BYTES} bytes`);
+    }
+    parts.push(value);
+  }
+  if (parts.length === 0) return {};
+  try {
+    return (JSON.parse(Buffer.concat(parts).toString("utf8")) ?? {}) as Json;
+  } catch {
+    // Error and revoke responses may have no JSON body.
+    return {};
+  }
+}
+
+export function googleClient(
+  clientId: string,
+  clientSecret: string,
+  fetchImpl: typeof fetch = fetch,
+): GoogleClient {
+  async function requestJson(url: string, init: RequestInit): Promise<Json> {
+    const response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const body = await readJson(response);
+    if (!response.ok) {
+      const error = body.error;
+      const detail = typeof error === "object" && error !== null ? error as Json : {};
+      const code = typeof error === "string"
+        ? error
+        : String(detail.error ?? detail.status ?? detail.code ?? "http_error");
+      const message = typeof detail.message === "string"
+        ? detail.message
+        : typeof body.error_description === "string"
+          ? body.error_description
+          : `Google API request failed with status ${response.status}`;
+      throw new GoogleApiError(response.status, code, message);
+    }
+    return body;
+  }
+
+  async function getJson(url: string, accessToken: string): Promise<Json> {
+    return requestJson(url, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+    });
+  }
+
+  async function tokenRequest(params: URLSearchParams): Promise<GoogleTokens> {
+    const body = new URLSearchParams(params);
+    body.set("client_id", clientId);
+    body.set("client_secret", clientSecret);
+    const data = await requestJson(TOKEN_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+    if (typeof data.access_token !== "string" || data.access_token.length === 0) {
+      throw new GoogleApiError(502, "missing_access_token", "Google token response did not contain an access token");
+    }
+    return {
+      accessToken: data.access_token,
+      ...(typeof data.refresh_token === "string" ? { refreshToken: data.refresh_token } : {}),
+      ...(typeof data.expires_in === "number" ? { expiresIn: data.expires_in } : {}),
+      ...(typeof data.scope === "string" ? { scope: data.scope } : {}),
+    };
+  }
+
+  async function paginate<T>(path: string, baseParams: URLSearchParams, listKey: string, accessToken: string): Promise<T[]> {
+    const items: T[] = [];
+    let pageToken: string | undefined;
+    do {
+      const query = new URLSearchParams(baseParams);
+      if (pageToken) query.set("pageToken", pageToken);
+      const data = await getJson(`${CLASSROOM_ENDPOINT}${path}?${query}`, accessToken);
+      const page = data[listKey];
+      if (Array.isArray(page)) items.push(...page as T[]);
+      pageToken = typeof data.nextPageToken === "string" && data.nextPageToken
+        ? data.nextPageToken
+        : undefined;
+    } while (pageToken);
+    return items;
+  }
+
+  return {
+    authorizeUrl(state, redirectUri, reconnect) {
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        scope: SCOPES.join(" "),
+        access_type: "offline",
+        state,
+      });
+      if (reconnect) params.set("prompt", "consent");
+      return `${AUTH_ENDPOINT}?${params}`;
+    },
+
+    exchangeCode(code, redirectUri) {
+      return tokenRequest(new URLSearchParams({
+        code,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }));
+    },
+
+    refresh(refreshToken) {
+      return tokenRequest(new URLSearchParams({
+        refresh_token: refreshToken,
+        grant_type: "refresh_token",
+      }));
+    },
+
+    listCourses(accessToken) {
+      return paginate<GoogleCourse>(
+        "/courses",
+        new URLSearchParams({ courseStates: "ACTIVE" }),
+        "courses",
+        accessToken,
+      );
+    },
+
+    listCoursework(accessToken, courseId) {
+      return paginate<GoogleCoursework>(
+        `/courses/${encodeURIComponent(courseId)}/courseWork`,
+        new URLSearchParams({ courseWorkStates: "PUBLISHED" }),
+        "courseWork",
+        accessToken,
+      );
+    },
+
+    async revoke(accessToken) {
+      await requestJson(REVOKE_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token: accessToken }).toString(),
+      });
+    },
+  };
+}

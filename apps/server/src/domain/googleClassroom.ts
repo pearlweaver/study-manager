@@ -131,12 +131,16 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
 
       // Read the API completely before writing: a later Google failure must
       // not leave half the deadlines soft-deleted.
-      const existingLinks = await db.select().from(googleCoursework).where(eq(googleCoursework.userId, userId));
-      const linkByKey = new Map(existingLinks.map((link): [string, typeof link] => [
-        key(link.googleCourseId, link.courseworkId), link,
-      ]));
       const now = new Date();
       return await db.transaction(async (tx) => {
+        // Two syncs for one user may overlap (manual button plus the hourly
+        // job). Serialize them and read the links only after taking the lock,
+        // so the loser sees the winner's row instead of inserting a duplicate.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"google-classroom-sync:" + userId}))`);
+        const existingLinks = await tx.select().from(googleCoursework).where(eq(googleCoursework.userId, userId));
+        const linkByKey = new Map(existingLinks.map((link): [string, typeof link] => [
+          key(link.googleCourseId, link.courseworkId), link,
+        ]));
         let imported = 0;
         let removed = 0;
         for (const [identity, plannedItem] of planned) {

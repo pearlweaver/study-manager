@@ -37,6 +37,7 @@ let courses: GoogleCourse[] = [];
 let workByCourse = new Map<string, GoogleCoursework[]>();
 let refreshFailure: Error | null = null;
 let refreshTokens: GoogleTokens | null = null;
+let courseworkGate: Promise<void> | null = null;
 
 const client: GoogleClient = {
   authorizeUrl: vi.fn((state: string) => `https://accounts.example.test/auth?state=${encodeURIComponent(state)}`),
@@ -46,7 +47,10 @@ const client: GoogleClient = {
     return refreshTokens ?? { accessToken: "access-refreshed", expiresIn: 3600 };
   }),
   listCourses: vi.fn(async () => courses),
-  listCoursework: vi.fn(async (_accessToken: string, courseId: string) => workByCourse.get(courseId) ?? []),
+  listCoursework: vi.fn(async (_accessToken: string, courseId: string) => {
+    if (courseworkGate) await courseworkGate;
+    return workByCourse.get(courseId) ?? [];
+  }),
   revoke: vi.fn(async () => {}),
 };
 
@@ -69,6 +73,7 @@ beforeEach(() => {
   workByCourse = new Map();
   refreshFailure = null;
   refreshTokens = null;
+  courseworkGate = null;
   vi.mocked(client.listCourses).mockClear();
   vi.mocked(client.listCoursework).mockClear();
   vi.mocked(client.refresh).mockClear();
@@ -128,6 +133,28 @@ it("imports idempotently and keeps a tick-off on the first deadline", async () =
   expect(rows[0]!.id).toBe(first!.id);
   expect(await links(userId)).toHaveLength(1);
   expect(await doneMarks(first!.id)).toHaveLength(1);
+});
+
+it("imports once when two syncs race on the same new coursework", async () => {
+  const userId = await connect("Race");
+  courses = [{ id: "g-race", name: "Race Course", timeZone: "Europe/Berlin" }];
+  workByCourse.set("g-race", [work("g-race", "w-race", "Shared sheet")]);
+  let release!: () => void;
+  courseworkGate = new Promise<void>((resolve) => { release = resolve; });
+
+  const firstSync = w.services.googleClassroom.sync(userId);
+  const secondSync = w.services.googleClassroom.sync(userId);
+  // Both syncs reach the same fetch before either can write; releasing together
+  // makes the stale-link race deterministic.
+  await vi.waitFor(() => expect(client.listCoursework).toHaveBeenCalledTimes(2));
+  release();
+
+  const counts = await Promise.all([firstSync, secondSync]);
+  expect(counts.map((count) => count.imported)).toEqual([1, 1]);
+  const rows = await imported(userId);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.deletedAt).toBeNull();
+  expect(await links(userId)).toHaveLength(1);
 });
 
 it("repoints, hides and revives the same deadline when the mapping changes", async () => {

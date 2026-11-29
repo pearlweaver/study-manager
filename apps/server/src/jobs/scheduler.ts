@@ -9,6 +9,7 @@ const JOBS = {
   "feeds-refresh": { cron: "17 * * * *" },
   // Documents the index missed, e.g. while the server was down.
   "index-missing": { cron: "*/10 * * * *" },
+  "google-classroom-sync": { cron: "37 * * * *" },
   backup: { cron: "30 3 * * *" },
   "trash-purge": { cron: "45 3 * * *" },
 } as const;
@@ -36,6 +37,10 @@ export async function startScheduler(databaseUrl: string, services: Services, lo
   await boss.work("feeds-refresh", async () => {
     await services.calendar.refreshAll();
   });
+  await boss.work("google-classroom-sync", async () => {
+    const counts = await services.googleClassroom.syncAll();
+    log.info(counts, "google classroom synced");
+  });
   await boss.work("backup", async () => {
     const result = await runBackup();
     log.info(result, "backup done");
@@ -49,5 +54,6 @@ export async function startScheduler(databaseUrl: string, services: Services, lo
   // Once right after start, so that a fresh server has its calendars and index.
   await boss.send("feeds-refresh", {}, { singletonKey: "startup-feeds" });
   await boss.send("index-missing", {}, { singletonKey: "startup-index" });
+  await boss.send("google-classroom-sync", {}, { singletonKey: "startup-google-sync" });
   return boss;
 }

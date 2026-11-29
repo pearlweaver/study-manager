@@ -1,8 +1,8 @@
-// The Google Classroom connection: OAuth lifecycle, mapping choices and
-// disconnect. Sync itself is filled in by the import task.
+// The Google Classroom connection: OAuth lifecycle, mapping choices, sync and
+// disconnect. Imported deadlines are ordinary deadline rows with a source tag.
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import type { GoogleMappingDraft, GoogleStatus } from "@study/shared";
+import { deadlineDraftSchema, type DeadlineDraft, type GoogleMappingDraft, type GoogleStatus } from "@study/shared";
 import type { Db } from "../db/client.ts";
 import {
   courses,
@@ -16,11 +16,15 @@ import {
 import { requireRole } from "./access.ts";
 import { invalid } from "./errors.ts";
 import { suggestCourse } from "./feeds.ts";
-import type { GoogleClient } from "./google/client.ts";
+import type { GoogleClient, GoogleCoursework } from "./google/client.ts";
+import { GoogleApiError } from "./google/client.ts";
+import { courseworkDeadline } from "./googleCoursework.ts";
 import { decryptToken, encryptToken } from "./google/tokens.ts";
 
 const STATE_MINUTES = 10;
 const DEFAULT_EXPIRY_SECONDS = 3600;
+const REFRESH_SKEW_MS = 60_000;
+const ERROR_MAX = 500;
 
 export interface GoogleClassroomOptions {
   client: GoogleClient;
@@ -30,17 +34,201 @@ export interface GoogleClassroomOptions {
   appSecret: string;
 }
 
+/** What one sync did; `imported` counts the deadlines active afterwards. */
+export interface GoogleSyncCounts {
+  imported: number;
+  removed: number;
+}
+
+export interface GoogleSyncSummary extends GoogleSyncCounts {
+  connections: number;
+  failed: number;
+}
+
 export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
   const redirectUri = `${options.siteUrl}/api/integrations/google/callback`;
   const stateHash = (state: string) => createHash("sha256").update(state).digest("hex");
   const connectionOf = (userId: string) => db.query.googleConnections.findFirst({ where: eq(googleConnections.userId, userId) });
+  const userCourses = (userId: string) => db
+    .select({ id: courses.id, title: courses.title })
+    .from(courseMembers)
+    .innerJoin(courses, eq(courses.id, courseMembers.courseId))
+    .where(and(eq(courseMembers.userId, userId), isNull(courses.deletedAt)))
+    .orderBy(courses.title);
+  const key = (googleCourseId: string, courseworkId: string) => JSON.stringify([googleCourseId, courseworkId]);
+  const errorMessage = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure)).slice(0, ERROR_MAX);
+  const invalidGrant = (failure: unknown) => failure instanceof GoogleApiError && failure.code === "invalid_grant";
 
-  // Filled in by the sync task; the routes already need a stable method.
-  async function sync(userId: string): Promise<void> {
-    void userId;
+  async function sync(userId: string): Promise<GoogleSyncCounts> {
+    const connection = await connectionOf(userId);
+    if (!connection || connection.status !== "active") return { imported: 0, removed: 0 };
+
+    let accessToken = decryptToken(connection.accessToken, options.appSecret);
+    try {
+      if (connection.expiresAt.getTime() - REFRESH_SKEW_MS <= Date.now()) {
+        const currentRefreshToken = decryptToken(connection.refreshToken, options.appSecret);
+        const tokens = await options.client.refresh(currentRefreshToken);
+        accessToken = tokens.accessToken;
+        const nextRefreshToken = tokens.refreshToken ?? currentRefreshToken;
+        await db.update(googleConnections).set({
+          accessToken: encryptToken(accessToken, options.appSecret),
+          refreshToken: encryptToken(nextRefreshToken, options.appSecret),
+          expiresAt: new Date(Date.now() + (tokens.expiresIn ?? DEFAULT_EXPIRY_SECONDS) * 1000),
+          scope: tokens.scope ?? connection.scope,
+          updatedAt: new Date(),
+        }).where(eq(googleConnections.userId, userId));
+      }
+    } catch (failure) {
+      await db.update(googleConnections).set({
+        ...(invalidGrant(failure) ? { status: "reconnect_required" } : {}),
+        error: errorMessage(failure),
+        updatedAt: new Date(),
+      }).where(eq(googleConnections.userId, userId));
+      // A failed refresh must never touch existing deadlines.
+      return { imported: 0, removed: 0 };
+    }
+
+    try {
+      const googleCourses = await options.client.listCourses(accessToken);
+      const availableCourses = await userCourses(userId);
+      for (const course of googleCourses) {
+        const [existing] = await db.select().from(googleCourseMappings).where(and(
+          eq(googleCourseMappings.userId, userId),
+          eq(googleCourseMappings.googleCourseId, course.id),
+        ));
+        await db.insert(googleCourseMappings).values({
+          userId,
+          googleCourseId: course.id,
+          googleCourseName: course.name,
+          courseId: existing?.courseId ?? suggestCourse(course.name, availableCourses),
+          import: existing?.import ?? true,
+        }).onConflictDoUpdate({
+          target: [googleCourseMappings.userId, googleCourseMappings.googleCourseId],
+          set: { googleCourseName: course.name },
+        });
+      }
+
+      const mappings = await db.select().from(googleCourseMappings).where(eq(googleCourseMappings.userId, userId));
+      const courseById = new Map(googleCourses.map((course) => [course.id, course]));
+      const planned = new Map<string, { googleCourseId: string; item: GoogleCoursework; draft: DeadlineDraft }>();
+      for (const mapping of mappings) {
+        const course = courseById.get(mapping.googleCourseId);
+        if (!mapping.import || !course) continue;
+        const items = await options.client.listCoursework(accessToken, mapping.googleCourseId);
+        for (const item of items) {
+          const draft = courseworkDeadline(item, course, mapping);
+          if (!draft) continue;
+          const parsed = deadlineDraftSchema.safeParse(draft);
+          if (parsed.success) {
+            planned.set(key(mapping.googleCourseId, item.id), {
+              googleCourseId: mapping.googleCourseId,
+              item,
+              draft: parsed.data,
+            });
+          }
+        }
+      }
+
+      // Read the API completely before writing: a later Google failure must
+      // not leave half the deadlines soft-deleted.
+      const existingLinks = await db.select().from(googleCoursework).where(eq(googleCoursework.userId, userId));
+      const linkByKey = new Map(existingLinks.map((link): [string, typeof link] => [
+        key(link.googleCourseId, link.courseworkId), link,
+      ]));
+      const now = new Date();
+      return await db.transaction(async (tx) => {
+        let imported = 0;
+        let removed = 0;
+        for (const [identity, plannedItem] of planned) {
+          const { googleCourseId, item, draft } = plannedItem;
+          const values = {
+            courseId: draft.courseId,
+            ownerId: draft.courseId ? null : userId,
+            title: draft.title,
+            allDay: draft.allDay,
+            date: draft.allDay ? draft.date ?? null : null,
+            startsAt: draft.allDay ? null : draft.startsAt ? new Date(draft.startsAt) : null,
+            endsAt: draft.allDay || !draft.endsAt ? null : new Date(draft.endsAt),
+            notes: draft.notes ?? null,
+            source: "google_classroom",
+            deletedAt: null,
+            deletedBy: null,
+            updatedAt: now,
+          };
+          const existing = linkByKey.get(identity);
+          let deadlineId = existing?.deadlineId;
+          if (deadlineId) {
+            // Update in place: a new id would lose the user's tick-off.
+            await tx.update(deadlines).set(values).where(eq(deadlines.id, deadlineId));
+          } else {
+            const [created] = await tx.insert(deadlines).values({ ...values, createdBy: userId }).returning();
+            deadlineId = created!.id;
+          }
+          const linkValues = {
+            userId,
+            googleCourseId,
+            courseworkId: item.id,
+            deadlineId,
+            title: item.title,
+            dueAt: draft.allDay ? null : new Date(draft.startsAt!),
+            url: item.alternateLink ?? null,
+            googleUpdatedAt: item.updateTime ?? null,
+          };
+          await tx.insert(googleCoursework).values(linkValues).onConflictDoUpdate({
+            target: [googleCoursework.userId, googleCoursework.googleCourseId, googleCoursework.courseworkId],
+            set: {
+              deadlineId,
+              title: linkValues.title,
+              dueAt: linkValues.dueAt,
+              url: linkValues.url,
+              googleUpdatedAt: linkValues.googleUpdatedAt,
+            },
+          });
+          imported++;
+        }
+        for (const link of existingLinks) {
+          if (planned.has(key(link.googleCourseId, link.courseworkId))) continue;
+          const [hidden] = await tx.update(deadlines)
+            .set({ deletedAt: now, deletedBy: userId, updatedAt: now })
+            .where(and(eq(deadlines.id, link.deadlineId), isNull(deadlines.deletedAt)))
+            .returning({ id: deadlines.id });
+          if (hidden) removed++;
+        }
+        await tx.update(googleConnections).set({ lastSyncedAt: now, error: null, updatedAt: now })
+          .where(eq(googleConnections.userId, userId));
+        return { imported, removed };
+      });
+    } catch (failure) {
+      await db.update(googleConnections).set({ error: errorMessage(failure), updatedAt: new Date() })
+        .where(eq(googleConnections.userId, userId));
+      return { imported: 0, removed: 0 };
+    }
   }
 
-  async function syncAll(): Promise<void> {}
+  async function syncAll(): Promise<GoogleSyncSummary> {
+    const connections = await db.select({ userId: googleConnections.userId })
+      .from(googleConnections)
+      .where(eq(googleConnections.status, "active"));
+    let imported = 0;
+    let removed = 0;
+    let failed = 0;
+    // Sequential: one access token at a time, and an error cannot affect the next.
+    for (const { userId } of connections) {
+      try {
+        const counts = await sync(userId);
+        imported += counts.imported;
+        removed += counts.removed;
+        // `sync` records API failures on the connection instead of throwing.
+        const [state] = await db.select({ error: googleConnections.error })
+          .from(googleConnections)
+          .where(eq(googleConnections.userId, userId));
+        if (state?.error) failed++;
+      } catch {
+        failed++;
+      }
+    }
+    return { connections: connections.length, imported, removed, failed };
+  }
 
   return {
     async start(userId: string): Promise<{ url: string }> {
@@ -89,12 +277,7 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
 
     async status(userId: string): Promise<GoogleStatus> {
       const connection = await connectionOf(userId);
-      const availableCourses = await db
-        .select({ id: courses.id, title: courses.title })
-        .from(courseMembers)
-        .innerJoin(courses, eq(courses.id, courseMembers.courseId))
-        .where(and(eq(courseMembers.userId, userId), isNull(courses.deletedAt)))
-        .orderBy(courses.title);
+      const availableCourses = await userCourses(userId);
       const mappings = await db.select().from(googleCourseMappings)
         .where(eq(googleCourseMappings.userId, userId))
         .orderBy(googleCourseMappings.googleCourseName);

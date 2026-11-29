@@ -42,8 +42,8 @@ export const googleRoutes =
     });
 
     app.post("/api/integrations/google/sync", async (request) => {
-      await google.sync(who(request).userId);
-      return { ok: true };
+      const counts = await google.sync(who(request).userId);
+      return { ok: true, ...counts };
     });
 
     app.delete("/api/integrations/google", async (request) => {

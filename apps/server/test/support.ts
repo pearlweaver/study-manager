@@ -96,7 +96,7 @@ export async function world(feeds: Record<string, string> = {}, options: WorldOp
 
   const { db, client } = createDb(test);
   await client.unsafe(
-    "truncate profiles, programs, modules, enrollments, courses, course_members, course_invites, files, deadlines, tasks, feeds, feed_events, series_assignments, api_tokens, course_notes, private_notes, decks, cards, card_states, reviews, card_proposals, chunks, recordings, activity, google_connections, google_oauth_states, google_course_mappings, google_coursework cascade",
+    "truncate profiles, programs, modules, enrollments, courses, course_members, course_invites, files, deadlines, deadline_done, tasks, feeds, feed_events, series_assignments, api_tokens, course_notes, private_notes, decks, cards, card_states, reviews, card_proposals, chunks, recordings, activity, google_connections, google_oauth_states, google_course_mappings, google_coursework cascade",
   );
   const filesDir = await mkdtemp(join(tmpdir(), "study-files-"));
   const accounts = memoryAccounts();

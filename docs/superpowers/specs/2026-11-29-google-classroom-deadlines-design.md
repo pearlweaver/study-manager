@@ -85,8 +85,15 @@ refresh token expires). No other Google data is wanted.
 - Scopes: `classroom.courses.readonly`, `classroom.coursework.me.readonly`. No
   identity/email scopes — the connection belongs to the signed-in Study Manager
   user, and we avoid verifying an ID token.
-- OAuth `state` is a random token stored server-side with the user id and a
-  ~10 minute expiry; callback rejects unknown, expired or wrong-user state.
+- OAuth `state` is a random token; only its hash is stored, in a new
+  `google_oauth_states` table with `userId` and a ~10 minute expiry. A browser
+  callback from Google carries no Study Manager auth header, so the state row is
+  the link to the user: the callback looks it up by hash, checks expiry, deletes
+  it before use (single-use), and uses its `userId` for the token grant. The
+  authorization URL includes `access_type=offline`; reconnect adds
+  `prompt=consent` so Testing mode issues a fresh refresh token. A fresh grant
+  replaces tokens only — mappings, imported deadlines and tick-offs stay, and
+  the callback runs an immediate sync.
 - Access and refresh tokens are stored encrypted (AES-256-GCM, key derived from
   `APP_SECRET` with a domain-separated label). Never returned by any API.
 - Google calls use a small typed `GoogleClient` with fixed URLs, an
@@ -101,10 +108,13 @@ refresh token expires). No other Google data is wanted.
   `courseId` (nullable FK → courses, on delete set null), `import` boolean,
   primary key (`userId`, `googleCourseId`). Created on first sync from Google's
   course list, with a suggested Study Manager course from `suggestCourse`.
+- `google_oauth_states`: `stateHash` (PK), `userId` (FK → profiles cascade),
+  `expiresAt`. Single-use OAuth state, never a raw token.
 - `google_coursework`: `userId`, `courseworkId`, `googleCourseId`, `deadlineId`
   (FK → deadlines cascade), `title`, `dueAt`, `url`, `googleUpdatedAt`,
-  primary key (`userId`, `courseworkId`). Tracks what was imported so syncs are
-  idempotent and removals can be detected.
+  primary key (`userId`, `googleCourseId`, `courseworkId`) — Google guarantees
+  a coursework id is unique only within its course. Tracks what was imported so
+  syncs are idempotent and removals can be detected.
 - `deadlines` gains `source` text not null default `'manual'` (`'manual'` |
   `'google_classroom'`) and an index on (`ownerId`, `source`). Imported
   deadlines are read-only in the UI; `deadlineDone` still works normally.
@@ -124,10 +134,17 @@ refresh token expires). No other Google data is wanted.
   `GET /v1/courses/{id}/courseWork?courseWorkStates=PUBLISHED` (paginated).
   Only items with a `dueDate` become deadlines. Convert `dueDate` + optional
   `dueTime` from the Google course's `timeZone` to a UTC instant; without a
-  `dueTime` make an all-day deadline. Map through `deadlineDraftSchema`.
-- Upsert `google_coursework` + its `deadline` by (`userId`, `courseworkId`);
-  soft-delete (`deletedAt`) the linked deadline when the coursework disappeared
-  or lost its due date. Preserve `deadlineDone`.
+  `dueTime` make an all-day deadline, storing Google's literal due date in
+  `date` (not shifted into the instance's `TZ`) — that is what the assignment
+  says, and courses are normally in the student's own zone. Map through
+  `deadlineDraftSchema`.
+- Upsert `google_coursework` + its `deadline` by
+  (`userId`, `googleCourseId`, `courseworkId`). Always reuse the linked deadline
+  row: when a vanished coursework or due date returns, clear `deletedAt` rather
+  than inserting, so its id and `deadlineDone` survive. Changing a mapping
+  repoints that same deadline to the new course, or sets `ownerId` and clears
+  `courseId` for private; `import = false` soft-deletes its deadlines (rows and
+  done marks remain); re-enabling revives them. No duplicate rows in any case.
 - Do not write activity-log entries for sync changes (would flood the history).
 - Update `lastSyncedAt`, clear `error`; record a short error on the connection
   without deleting anything when a call fails.
@@ -154,9 +171,10 @@ refresh token expires). No other Google data is wanted.
   - `POST /api/integrations/google/mappings` → save mapping choices (validate
     course ownership/role).
   - `POST /api/integrations/google/sync` → force sync.
-  - `DELETE /api/integrations/google` → disconnect: delete connection, mappings
-    and coursework rows; soft-delete imported deadlines; leave `deadlineDone`
-    rows intact.
+  - `DELETE /api/integrations/google` → disconnect: best-effort call to Google's
+    revocation endpoint, then delete connection, mappings, oauth states and
+    coursework rows; soft-delete imported deadlines and leave `deadlineDone`
+    rows intact. Local cleanup happens even if revocation fails.
   - `GET /api/config` gains `googleEnabled` so the web app can hide the feature.
 - Web: extend the existing *Settings → Calendar* page (`SettingsView.tsx`) with
   a "Google Classroom" section: connect button, connected state, mapping list
@@ -180,6 +198,25 @@ refresh token expires). No other Google data is wanted.
   where deadlines show, weekly reconnect), admin setup (create OAuth client,
   redirect URI, scopes, test users, env vars), developer note in
   `connecting-universities.mdx` and `architecture.mdx`.
+
+## Builder review: decisions made here (all mine, correctable)
+
+1. **OAuth state / callback auth:** the browser callback has no Study Manager
+   auth header, so a new single-use, hashed state row is the only signal that
+   binds the redirect to a user. No cookie or signed state needed.
+2. **Coursework id scope:** Google only guarantees uniqueness inside a course,
+   so the import key includes `googleCourseId`.
+3. **Mapping changes:** repoint the existing deadline instead of creating a
+   duplicate; "private" moves it to the user, "skip" soft-deletes it. Done marks
+   survive both.
+4. **Reappearing coursework / due date:** revive the same soft-deleted deadline
+   row (same id, same `deadlineDone`), never insert a second one.
+5. **Reconnect:** replaces tokens only, keeps mappings and deadlines, then syncs
+   immediately; `prompt=consent` gets a fresh refresh token in Testing mode.
+6. **Disconnect:** best-effort revocation at Google, but local cleanup is
+   unconditional; imported deadlines are soft-deleted, not forgotten.
+7. **All-day deadlines:** keep Google's literal course-local due date rather
+   than converting to the server's `TZ`, since that is what was assigned.
 
 ## Decisions left to the builder (minor)
 

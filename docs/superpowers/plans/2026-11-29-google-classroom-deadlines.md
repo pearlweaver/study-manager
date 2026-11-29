@@ -14,7 +14,7 @@
 
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are optional; when either is absent the feature is disabled and hidden.
 - Redirect URI is derived: `${SITE_URL}/api/integrations/google/callback`.
-- Scopes, exactly: `classroom.courses.readonly`, `classroom.coursework.me.readonly`. Authorization URL always has `access_type=offline`; reconnect adds `prompt=consent`.
+- Scopes, exactly: `classroom.courses.readonly`, `classroom.coursework.me` (changed from the read-only coursework scope after the operator's Google Cloud project would not register it). Authorization URL always has `access_type=offline`; reconnect adds `prompt=consent`.
 - OAuth `state`: random, only its hash stored, single-use, ~10 minute expiry. The callback has no Study Manager auth header — the state row is the user binding.
 - Tokens: AES-256-GCM at rest, key = SHA-256 of `study-manager/google-oauth:` + `APP_SECRET`; never returned by an API or logged.
 - Import key: `(userId, googleCourseId, courseworkId)` — Google ids are unique only per course.

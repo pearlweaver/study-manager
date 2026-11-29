@@ -3,7 +3,7 @@ import { googleClient } from "../src/domain/google/client.ts";
 
 const redirectUri = "https://study.test/api/integrations/google/callback";
 const coursesScope = "https://www.googleapis.com/auth/classroom.courses.readonly";
-const courseworkScope = "https://www.googleapis.com/auth/classroom.coursework.me.readonly";
+const courseworkScope = "https://www.googleapis.com/auth/classroom.coursework.me";
 
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -18,6 +18,8 @@ it("builds an authorization URL with offline access and exactly the Classroom sc
   expect(url).toContain(`redirect_uri=${encodeURIComponent(redirectUri)}`);
   expect(url).toContain(encodeURIComponent(coursesScope));
   expect(url).toContain(encodeURIComponent(courseworkScope));
+  // Exact list: the broader coursework scope is a prefix of the read-only one.
+  expect(new URL(url).searchParams.get("scope")?.split(" ")).toEqual([coursesScope, courseworkScope]);
   expect(url).not.toContain("prompt=");
   expect(client.authorizeUrl("state-1", redirectUri, true)).toContain("prompt=consent");
 });

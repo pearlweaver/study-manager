@@ -33,7 +33,7 @@ refresh token expires). No other Google data is wanted.
 - Writing anything back to Google Classroom (two-way sync).
 - Reading all of Google Calendar, or generic iCal feeds from Classroom.
 - Teacher-facing features (managing coursework, students). The scopes requested
-  are the student's own (`classroom.coursework.me.readonly`).
+  are the student's own (`classroom.coursework.me`; the read-only variant could not be registered in the operator's Google Cloud project, so the broader scope is used for read-only calls).
 - Multiple Google accounts per Study Manager user, or a shared admin account.
 - Any AI involvement (Study Manager deliberately runs none).
 
@@ -82,7 +82,7 @@ refresh token expires). No other Google data is wanted.
   `apps/server/src/config.ts`, plus `.env.example`, compose env lists and the
   admin config docs. If either is missing the feature is disabled.
 - Redirect URI is derived, not configured: `${SITE_URL}/api/integrations/google/callback`.
-- Scopes: `classroom.courses.readonly`, `classroom.coursework.me.readonly`. No
+- Scopes: `classroom.courses.readonly`, `classroom.coursework.me` (the read-only coursework scope was not registrable in the operator's project). No
   identity/email scopes — the connection belongs to the signed-in Study Manager
   user, and we avoid verifying an ID token.
 - OAuth `state` is a random token; only its hash is stored, in a new

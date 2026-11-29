@@ -4,9 +4,12 @@ const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const CLASSROOM_ENDPOINT = "https://classroom.googleapis.com/v1";
 const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
+// The read-only coursework scope is not registrable in some Google Cloud
+// projects; the broader one is the only student scope offered there. The
+// client still issues read-only requests only.
 const SCOPES = [
   "https://www.googleapis.com/auth/classroom.courses.readonly",
-  "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
+  "https://www.googleapis.com/auth/classroom.coursework.me",
 ];
 const TIMEOUT_MS = 15_000;
 // Same ceiling as the other server fetch limit (fetchPublicText); Classroom

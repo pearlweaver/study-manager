@@ -136,6 +136,8 @@ services:
       AUTH_URL: http://auth:9999
       FILES_DIR: /data/files
       BACKUP_DIR: /data/backups
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - .:${PWD}
       - ${DATA_DIR}:/data

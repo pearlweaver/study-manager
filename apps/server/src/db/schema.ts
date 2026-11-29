@@ -217,13 +217,15 @@ export const deadlines = pgTable(
     startsAt: at("starts_at"),
     endsAt: at("ends_at"),
     notes: text("notes"),
+    /** `"manual"` or `"google_classroom"`; imported deadlines stay read-only in the UI. */
+    source: text("source").notNull().default("manual"),
     createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: at("updated_at").notNull().defaultNow(),
     deletedAt: at("deleted_at"),
     deletedBy: uuid("deleted_by").references(() => profiles.id, { onDelete: "set null" }),
   },
-  (t) => [index().on(t.courseId), index().on(t.ownerId)],
+  (t) => [index().on(t.courseId), index().on(t.ownerId), index().on(t.ownerId, t.source)],
 );
 
 /** Who has ticked off which deadline: done is personal, as each member hands in on their own. */
@@ -305,6 +307,69 @@ export const seriesAssignments = pgTable(
     courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.feedId, t.title] })],
+);
+
+// --- Google Classroom ----------------------------------------------------
+
+/** One Google grant per student; the tokens are stored encrypted. */
+export const googleConnections = pgTable("google_connections", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token").notNull(),
+  expiresAt: at("expires_at").notNull(),
+  scope: text("scope").notNull(),
+  /** `"active"` or `"reconnect_required"`. */
+  status: text("status").notNull().default("active"),
+  error: text("error"),
+  lastSyncedAt: at("last_synced_at"),
+  createdAt: createdAt(),
+  updatedAt: at("updated_at").notNull().defaultNow(),
+});
+
+/** Single-use OAuth state; only its hash is stored, never the raw token. */
+export const googleOauthStates = pgTable("google_oauth_states", {
+  stateHash: text("state_hash").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  expiresAt: at("expires_at").notNull(),
+});
+
+/** Which Classroom course belongs to which subject, and whether to import it. */
+export const googleCourseMappings = pgTable(
+  "google_course_mappings",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    googleCourseId: text("google_course_id").notNull(),
+    googleCourseName: text("google_course_name").notNull(),
+    courseId: uuid("course_id").references(() => courses.id, { onDelete: "set null" }),
+    import: boolean("import").notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.googleCourseId] })],
+);
+
+/** What was imported, so syncs stay idempotent and removals can be detected. */
+export const googleCoursework = pgTable(
+  "google_coursework",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    googleCourseId: text("google_course_id").notNull(),
+    courseworkId: text("coursework_id").notNull(),
+    deadlineId: uuid("deadline_id")
+      .notNull()
+      .references(() => deadlines.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    dueAt: at("due_at"),
+    url: text("url"),
+    googleUpdatedAt: text("google_updated_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.googleCourseId, t.courseworkId] })],
 );
 
 // --- Access for Claude ---------------------------------------------------

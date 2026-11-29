@@ -67,6 +67,10 @@ The mails go out in the recipient's language (English or German). The texts come
 
 The sender is `noreply@<DOMAIN>`; your mail provider must allow the domain for that (set up SPF/DKIM).
 
+## Google Classroom (optional)
+
+To import Classroom assignment deadlines, create a Google OAuth client and set **both** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Register `${SITE_URL}/api/integrations/google/callback` as an authorized redirect URI. With either value missing, the connection stays hidden.
+
 ## Images
 
 | Variable | Default | Meaning |

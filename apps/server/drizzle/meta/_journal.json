@@ -71,6 +71,13 @@
       "when": 1795036000000,
       "tag": "0009_key_expiry_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795961454440,
+      "tag": "0010_google_classroom",
+      "breakpoints": true
     }
   ]
 }

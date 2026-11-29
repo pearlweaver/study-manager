@@ -131,7 +131,7 @@ export async function buildApp(services: Services, extras: AppExtras = {}) {
   await app.register(fileRoutes(services));
   await app.register(planningRoutes(services));
   await app.register(calendarRoutes(services));
-  await app.register(googleRoutes(services));
+  if (services.googleEnabled) await app.register(googleRoutes(services));
   await app.register(learningRoutes(services));
   await extras.extend?.(app);
   return app;

@@ -288,4 +288,15 @@ it("exposes googleEnabled from the configured credentials", async () => {
   expect(bare.googleEnabled).toBe(false);
   const bareApp = await buildApp(bare);
   expect((await bareApp.inject({ url: "/api/config" })).json()).toMatchObject({ googleEnabled: false });
+  // Without credentials the integration is really off, not merely hidden.
+  for (const route of [
+    { method: "GET", url: "/api/integrations/google/start" },
+    { method: "GET", url: "/api/integrations/google/status" },
+    { method: "GET", url: "/api/integrations/google/callback?state=x&code=y" },
+    { method: "POST", url: "/api/integrations/google/mappings" },
+    { method: "POST", url: "/api/integrations/google/sync" },
+    { method: "DELETE", url: "/api/integrations/google" },
+  ] as const) {
+    expect((await bareApp.inject(route)).statusCode).toBe(404);
+  }
 });

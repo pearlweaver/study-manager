@@ -72,7 +72,9 @@ export function GoogleClassroomSettings() {
         setEnabled(true);
       } catch (e) {
         if (!active) return;
-        setEnabled(false);
+        // The section is hidden only when Google Classroom is turned off;
+        // a failed request must still show its error notice.
+        setEnabled(true);
         setError(errorMessage(e));
       }
     })();
@@ -154,7 +156,7 @@ export function GoogleClassroomSettings() {
     });
   };
 
-  if (enabled !== true || !status) return null;
+  if (enabled !== true) return null;
 
   return (
     <Section title={t.settings.googleClassroom.title} text={t.settings.googleClassroom.text}>
@@ -176,7 +178,7 @@ export function GoogleClassroomSettings() {
         </Notice>
       )}
 
-      {!status?.connected ? (
+      {status === null ? null : !status.connected ? (
         <div>
           <Button variant="primary" icon="link" loading={busy} onClick={() => void connect()}>
             {t.settings.googleClassroom.connect}

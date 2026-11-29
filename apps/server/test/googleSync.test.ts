@@ -37,6 +37,8 @@ let courses: GoogleCourse[] = [];
 let workByCourse = new Map<string, GoogleCoursework[]>();
 let refreshFailure: Error | null = null;
 let refreshTokens: GoogleTokens | null = null;
+let refreshGate: Promise<void> | null = null;
+let refreshCalls = 0;
 let courseworkGate: Promise<void> | null = null;
 
 const client: GoogleClient = {
@@ -44,6 +46,8 @@ const client: GoogleClient = {
   exchangeCode: vi.fn(async () => ({ accessToken: "access-plain", refreshToken: "refresh-plain", expiresIn: 3600 })),
   refresh: vi.fn(async () => {
     if (refreshFailure) throw refreshFailure;
+    refreshCalls++;
+    if (refreshGate) await refreshGate;
     return refreshTokens ?? { accessToken: "access-refreshed", expiresIn: 3600 };
   }),
   listCourses: vi.fn(async () => courses),
@@ -73,6 +77,8 @@ beforeEach(() => {
   workByCourse = new Map();
   refreshFailure = null;
   refreshTokens = null;
+  refreshGate = null;
+  refreshCalls = 0;
   courseworkGate = null;
   vi.mocked(client.listCourses).mockClear();
   vi.mocked(client.listCoursework).mockClear();
@@ -200,15 +206,19 @@ it("soft-deletes vanished coursework and revives the same row when it returns", 
   workByCourse.set("g-vanishing", [work("g-vanishing", "w-1", "Sheet 1")]);
   await w.services.googleClassroom.sync(userId);
   const [first] = await imported(userId);
+  const statusCount = async () => (await w.services.googleClassroom.status(userId)).imported;
+  expect(await statusCount()).toBe(1);
 
   workByCourse.set("g-vanishing", []);
   expect(await w.services.googleClassroom.sync(userId)).toEqual({ imported: 0, removed: 1 });
   const [hidden] = await imported(userId);
   expect(hidden!.id).toBe(first!.id);
   expect(hidden!.deletedAt).not.toBeNull();
+  expect(await statusCount()).toBe(0);
 
   workByCourse.set("g-vanishing", [work("g-vanishing", "w-1", "Sheet 1")]);
   await w.services.googleClassroom.sync(userId);
+  expect(await statusCount()).toBe(1);
   const [revived] = await imported(userId);
   expect(revived!.id).toBe(first!.id);
   expect(revived!.deletedAt).toBeNull();
@@ -290,4 +300,136 @@ it("returns imported counts from the sync endpoint", async () => {
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({ ok: true, imported: 1, removed: 0 });
   expect(client.listCourses).toHaveBeenCalledTimes(1);
+});
+
+it("keeps imported deadlines read-only for course editors but tickable", async () => {
+  const owner = await connect("MiraReadonly");
+  const editor = await w.user("JonasReadonly");
+  const course = await w.services.courses.create(owner, { title: "Signal Theory", semester: "WiSe26-27" });
+  await w.services.courses.acceptInvite(editor, (await w.services.courses.createInvite(owner, course.id)).token);
+  courses = [{ id: "g-readonly", name: "Signal Theory", timeZone: "Europe/Berlin" }];
+  workByCourse.set("g-readonly", [work("g-readonly", "w-1", "Read-only sheet")]);
+  await w.services.googleClassroom.saveMappings(owner, [{
+    googleCourseId: "g-readonly", courseId: course.id, import: true,
+  }]);
+  await w.services.googleClassroom.sync(owner);
+  const [row] = await imported(owner);
+  expect(row!.courseId).toBe(course.id);
+
+  // The interface gets the same answer through the view as through permissions.
+  expect((await w.services.planning.deadlines(owner, { courseId: course.id })).map((d) => d.editable)).toEqual([false]);
+  expect((await w.services.planning.deadlines(editor, { courseId: course.id })).map((d) => d.editable)).toEqual([false]);
+  const draft = { courseId: course.id, title: "Changed", allDay: true, date: "2026-12-02" };
+  await expect(w.services.planning.updateDeadline(owner, row!.id, draft))
+    .rejects.toMatchObject({ status: 403, code: "read_only_deadline" });
+  await expect(w.services.planning.updateDeadline(editor, row!.id, draft))
+    .rejects.toMatchObject({ status: 403, code: "read_only_deadline" });
+  await expect(w.services.planning.deleteDeadline(editor, row!.id))
+    .rejects.toMatchObject({ status: 403, code: "read_only_deadline" });
+
+  const put = await app.inject({ method: "PUT", url: `/api/deadlines/${row!.id}`, headers: headers(editor), payload: draft });
+  expect(put.statusCode).toBe(403);
+  expect(put.json().code).toBe("read_only_deadline");
+  const del = await app.inject({ method: "DELETE", url: `/api/deadlines/${row!.id}`, headers: headers(editor) });
+  expect(del.statusCode).toBe(403);
+  expect(del.json().code).toBe("read_only_deadline");
+
+  const done = await app.inject({
+    method: "PUT", url: `/api/deadlines/${row!.id}/done`, headers: headers(editor), payload: { done: true },
+  });
+  expect(done.statusCode).toBe(200);
+  expect(done.json()).toMatchObject({ id: row!.id, done: true });
+  expect(await doneMarks(row!.id)).toHaveLength(1);
+  expect((await imported(owner))[0]).toMatchObject({ title: "Read-only sheet", deletedAt: null });
+});
+
+it("keeps imported deadlines and tick-offs when Google sends malformed JSON", async () => {
+  const userId = await connect("NoraMalformed");
+  courses = [{ id: "g-malformed", name: "Chemistry", timeZone: "Europe/Berlin" }];
+  workByCourse.set("g-malformed", [work("g-malformed", "w-1", "Lab report")]);
+  await w.services.googleClassroom.sync(userId);
+  const [before] = await imported(userId);
+  await w.services.planning.setDeadlineDone(userId, before!.id, true);
+
+  // The HTTP client turns a malformed 200 into this typed error before sync
+  // sees any data; treating it as an empty page used to delete every link.
+  vi.mocked(client.listCourses).mockRejectedValueOnce(
+    new GoogleApiError(200, "invalid_json_response", "Google API returned malformed JSON"),
+  );
+  expect(await w.services.googleClassroom.sync(userId)).toEqual({ imported: 0, removed: 0 });
+
+  const [after] = await imported(userId);
+  expect(after).toMatchObject({ id: before!.id, title: before!.title, deletedAt: null });
+  expect(await doneMarks(before!.id)).toHaveLength(1);
+  expect(await links(userId)).toHaveLength(1);
+  const [connection] = await w.db.select().from(googleConnections).where(eq(googleConnections.userId, userId));
+  expect(connection!.error).toMatch(/malformed JSON/);
+});
+
+it("keeps an imported deadline when its coursework no longer validates", async () => {
+  const userId = await connect("UteInvalid");
+  courses = [{ id: "g-invalid", name: "Mechanics", timeZone: "Europe/Berlin" }];
+  workByCourse.set("g-invalid", [work("g-invalid", "w-1", "Exercise 1")]);
+  await w.services.googleClassroom.sync(userId);
+  const [before] = await imported(userId);
+  await w.services.planning.setDeadlineDone(userId, before!.id, true);
+
+  const oversizedLink = work("g-invalid", "w-1", "Exercise 1");
+  oversizedLink.alternateLink = `https://classroom.example.test/x/${"x".repeat(2100)}`;
+  workByCourse.set("g-invalid", [oversizedLink]);
+  expect(await w.services.googleClassroom.sync(userId)).toEqual({ imported: 0, removed: 0 });
+
+  expect((await imported(userId))[0]).toMatchObject({ id: before!.id, deletedAt: null });
+  expect(await doneMarks(before!.id)).toHaveLength(1);
+  expect(await links(userId)).toHaveLength(1);
+  const [connection] = await w.db.select().from(googleConnections).where(eq(googleConnections.userId, userId));
+  expect(connection!.error).toMatch(/Invalid Google Classroom coursework/);
+});
+
+it("records a corrupt access token on the connection without touching deadlines", async () => {
+  const userId = await connect("TomCorrupt");
+  courses = [{ id: "g-corrupt", name: "Optics", timeZone: "Europe/Berlin" }];
+  workByCourse.set("g-corrupt", [work("g-corrupt", "w-1", "Sheet 1")]);
+  await w.services.googleClassroom.sync(userId);
+  const [before] = await imported(userId);
+  await w.services.planning.setDeadlineDone(userId, before!.id, true);
+  await w.db.update(googleConnections).set({ accessToken: "corrupt" }).where(eq(googleConnections.userId, userId));
+  vi.mocked(client.listCourses).mockClear();
+
+  expect(await w.services.googleClassroom.sync(userId)).toEqual({ imported: 0, removed: 0 });
+  const [connection] = await w.db.select().from(googleConnections).where(eq(googleConnections.userId, userId));
+  expect(connection!.status).toBe("active");
+  expect(connection!.error).toBeTruthy();
+  expect(client.listCourses).not.toHaveBeenCalled();
+  expect((await imported(userId))[0]).toMatchObject({ id: before!.id, deletedAt: null });
+  expect(await doneMarks(before!.id)).toHaveLength(1);
+});
+
+it("refreshes a near-expiry token only once when two syncs race", async () => {
+  const userId = await connect("LenaRace");
+  courses = [{ id: "g-refresh-race", name: "Mathematics", timeZone: "Europe/Berlin" }];
+  workByCourse.set("g-refresh-race", [work("g-refresh-race", "w-1", "Shared sheet")]);
+  await w.services.googleClassroom.sync(userId);
+  await w.db.update(googleConnections)
+    .set({ expiresAt: new Date(Date.now() + 30_000) })
+    .where(eq(googleConnections.userId, userId));
+  refreshTokens = { accessToken: "access-rotated", refreshToken: "refresh-rotated", expiresIn: 7200 };
+  let release!: () => void;
+  refreshGate = new Promise<void>((resolve) => { release = resolve; });
+  vi.mocked(client.listCourses).mockClear();
+
+  const first = w.services.googleClassroom.sync(userId);
+  const second = w.services.googleClassroom.sync(userId);
+  await vi.waitFor(() => expect(refreshCalls).toBe(1));
+  release();
+  const counts = await Promise.all([first, second]);
+
+  expect(refreshCalls).toBe(1);
+  expect(counts.map((count) => count.imported)).toEqual([1, 1]);
+  expect(client.listCourses).toHaveBeenCalledTimes(2);
+  const [connection] = await w.db.select().from(googleConnections).where(eq(googleConnections.userId, userId));
+  expect(connection!.status).toBe("active");
+  expect(connection!.error).toBeNull();
+  expect(decryptToken(connection!.refreshToken, appSecret)).toBe("refresh-rotated");
+  expect(await imported(userId)).toHaveLength(1);
 });

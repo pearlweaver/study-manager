@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tokenAuthenticator } from "../src/auth/identity.ts";
+import { deadlines } from "../src/db/schema.ts";
 import { buildApp, LIMITS } from "../src/http/app.ts";
 import { mcpServer, mountMcp } from "../src/mcp/server.ts";
 import { world } from "./support.ts";
@@ -89,6 +90,25 @@ describe("Claude through MCP", () => {
     expect((await call("list_tasks", { open_only: false })).data[0]).toMatchObject({ title: "Kapitel 4 lesen", done: true, startTime: "10:00" });
     const overview = await call("overview");
     expect(overview.data.openTasks).toEqual([]);
+  });
+
+  it("reports imported deadlines as read-only and offers no MCP edit or delete tool", async () => {
+    const alex = await w.user("Mira");
+    const course = await w.services.courses.create(alex, { title: "Control Systems", semester: "WiSe26-27" });
+    const [imported] = await w.db.insert(deadlines).values({
+      courseId: course.id,
+      title: "Imported sheet",
+      allDay: true,
+      date: "2026-12-01",
+      source: "google_classroom",
+      createdBy: alex,
+    }).returning();
+    const { client, call } = await claude(alex);
+    const tools = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(tools).not.toContain("update_deadline");
+    expect(tools).not.toContain("delete_deadline");
+    const { data } = await call("list_deadlines", { include_past: true });
+    expect(data.find((deadline: { id: string }) => deadline.id === imported!.id)).toMatchObject({ editable: false });
   });
 });
 

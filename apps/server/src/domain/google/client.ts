@@ -60,30 +60,43 @@ export class GoogleApiError extends Error {
 }
 
 type Json = Record<string, unknown>;
+/** Only genuinely empty bodies are tolerated, and only at endpoints that return none. */
+type BodyMode = "strict" | "empty" | "error";
+const badJson = (message: string) => new GoogleApiError(502, "invalid_json_response", message);
 
 /** Read a bounded body before parsing it; never parse an oversized reply. */
-async function readJson(response: Response): Promise<Json> {
+async function readJson(response: Response, mode: BodyMode): Promise<Json> {
   const reader = response.body?.getReader();
-  if (!reader) return {};
   const parts: Uint8Array[] = [];
   let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_RESPONSE_BYTES) {
-      await reader.cancel();
-      throw new GoogleApiError(413, "response_too_large", `Google API response exceeds ${MAX_RESPONSE_BYTES} bytes`);
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new GoogleApiError(413, "response_too_large", `Google API response exceeds ${MAX_RESPONSE_BYTES} bytes`);
+      }
+      parts.push(value);
     }
-    parts.push(value);
   }
-  if (parts.length === 0) return {};
-  try {
-    return (JSON.parse(Buffer.concat(parts).toString("utf8")) ?? {}) as Json;
-  } catch {
-    // Error and revoke responses may have no JSON body.
+  const text = Buffer.concat(parts).toString("utf8");
+  if (!text) {
+    if (mode === "strict") throw badJson("Google API returned an empty response");
     return {};
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // Error replies are not guaranteed to be JSON; successful ones must be.
+    if (mode === "error") return {};
+    throw badJson("Google API returned malformed JSON");
+  }
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Json;
+  if (mode === "error") return {};
+  throw badJson("Google API response was not a JSON object");
 }
 
 export function googleClient(
@@ -91,9 +104,9 @@ export function googleClient(
   clientSecret: string,
   fetchImpl: typeof fetch = fetch,
 ): GoogleClient {
-  async function requestJson(url: string, init: RequestInit): Promise<Json> {
+  async function requestJson(url: string, init: RequestInit, allowEmptyBody = false): Promise<Json> {
     const response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    const body = await readJson(response);
+    const body = await readJson(response, !response.ok ? "error" : allowEmptyBody ? "empty" : "strict");
     if (!response.ok) {
       const error = body.error;
       const detail = typeof error === "object" && error !== null ? error as Json : {};
@@ -145,7 +158,10 @@ export function googleClient(
       if (pageToken) query.set("pageToken", pageToken);
       const data = await getJson(`${CLASSROOM_ENDPOINT}${path}?${query}`, accessToken);
       const page = data[listKey];
-      if (Array.isArray(page)) items.push(...page as T[]);
+      if (!Array.isArray(page)) {
+        throw badJson(`Google API response is missing the ${listKey} array`);
+      }
+      items.push(...page as T[]);
       pageToken = typeof data.nextPageToken === "string" && data.nextPageToken
         ? data.nextPageToken
         : undefined;
@@ -205,7 +221,7 @@ export function googleClient(
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ token: accessToken }).toString(),
-      });
+      }, true);
     },
   };
 }

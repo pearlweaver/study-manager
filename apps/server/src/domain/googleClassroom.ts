@@ -58,26 +58,46 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
   const key = (googleCourseId: string, courseworkId: string) => JSON.stringify([googleCourseId, courseworkId]);
   const errorMessage = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure)).slice(0, ERROR_MAX);
   const invalidGrant = (failure: unknown) => failure instanceof GoogleApiError && failure.code === "invalid_grant";
+  const syncLockKey = (userId: string) => `google-classroom-sync:${userId}`;
+
+  /**
+   * Decrypt and, when needed, refresh under the same per-user lock as the
+   * write phase: two near-expiry syncs must not spend one rotating token twice.
+   */
+  async function accessTokenFor(userId: string, connection: typeof googleConnections.$inferSelect): Promise<string> {
+    if (connection.expiresAt.getTime() - REFRESH_SKEW_MS > Date.now()) {
+      return decryptToken(connection.accessToken, options.appSecret);
+    }
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${syncLockKey(userId)}))`);
+      const [current] = await tx.select().from(googleConnections).where(eq(googleConnections.userId, userId));
+      if (!current || current.status !== "active") throw new Error("google_connection_unavailable");
+      // The first sync may have refreshed while we waited for the lock.
+      if (current.expiresAt.getTime() - REFRESH_SKEW_MS > Date.now()) {
+        return decryptToken(current.accessToken, options.appSecret);
+      }
+      const currentRefreshToken = decryptToken(current.refreshToken, options.appSecret);
+      const tokens = await options.client.refresh(currentRefreshToken);
+      const accessToken = tokens.accessToken;
+      const nextRefreshToken = tokens.refreshToken ?? currentRefreshToken;
+      await tx.update(googleConnections).set({
+        accessToken: encryptToken(accessToken, options.appSecret),
+        refreshToken: encryptToken(nextRefreshToken, options.appSecret),
+        expiresAt: new Date(Date.now() + (tokens.expiresIn ?? DEFAULT_EXPIRY_SECONDS) * 1000),
+        scope: tokens.scope ?? current.scope,
+        updatedAt: new Date(),
+      }).where(eq(googleConnections.userId, userId));
+      return accessToken;
+    });
+  }
 
   async function sync(userId: string): Promise<GoogleSyncCounts> {
     const connection = await connectionOf(userId);
     if (!connection || connection.status !== "active") return { imported: 0, removed: 0 };
 
-    let accessToken = decryptToken(connection.accessToken, options.appSecret);
+    let accessToken: string;
     try {
-      if (connection.expiresAt.getTime() - REFRESH_SKEW_MS <= Date.now()) {
-        const currentRefreshToken = decryptToken(connection.refreshToken, options.appSecret);
-        const tokens = await options.client.refresh(currentRefreshToken);
-        accessToken = tokens.accessToken;
-        const nextRefreshToken = tokens.refreshToken ?? currentRefreshToken;
-        await db.update(googleConnections).set({
-          accessToken: encryptToken(accessToken, options.appSecret),
-          refreshToken: encryptToken(nextRefreshToken, options.appSecret),
-          expiresAt: new Date(Date.now() + (tokens.expiresIn ?? DEFAULT_EXPIRY_SECONDS) * 1000),
-          scope: tokens.scope ?? connection.scope,
-          updatedAt: new Date(),
-        }).where(eq(googleConnections.userId, userId));
-      }
+      accessToken = await accessTokenFor(userId, connection);
     } catch (failure) {
       await db.update(googleConnections).set({
         ...(invalidGrant(failure) ? { status: "reconnect_required" } : {}),
@@ -118,14 +138,18 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
         for (const item of items) {
           const draft = courseworkDeadline(item, course, mapping);
           if (!draft) continue;
+          // A draft that fails validation must not be treated as vanished:
+          // the existing deadline and its tick-off stay until Google is fixed.
           const parsed = deadlineDraftSchema.safeParse(draft);
-          if (parsed.success) {
-            planned.set(key(mapping.googleCourseId, item.id), {
-              googleCourseId: mapping.googleCourseId,
-              item,
-              draft: parsed.data,
-            });
+          if (!parsed.success) {
+            const details = parsed.error.issues.map((issue) => issue.message).join("; ");
+            throw new Error(`Invalid Google Classroom coursework ${course.id}/${item.id}: ${details}`);
           }
+          planned.set(key(mapping.googleCourseId, item.id), {
+            googleCourseId: mapping.googleCourseId,
+            item,
+            draft: parsed.data,
+          });
         }
       }
 
@@ -136,7 +160,7 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
         // Two syncs for one user may overlap (manual button plus the hourly
         // job). Serialize them and read the links only after taking the lock,
         // so the loser sees the winner's row instead of inserting a duplicate.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"google-classroom-sync:" + userId}))`);
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${syncLockKey(userId)}))`);
         const existingLinks = await tx.select().from(googleCoursework).where(eq(googleCoursework.userId, userId));
         const linkByKey = new Map(existingLinks.map((link): [string, typeof link] => [
           key(link.googleCourseId, link.courseworkId), link,
@@ -288,7 +312,8 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
       const [count] = await db
         .select({ n: sql<number>`count(*)::int` })
         .from(googleCoursework)
-        .where(eq(googleCoursework.userId, userId));
+        .innerJoin(deadlines, eq(deadlines.id, googleCoursework.deadlineId))
+        .where(and(eq(googleCoursework.userId, userId), isNull(deadlines.deletedAt)));
       return {
         connected: !!connection,
         status: connection ? (connection.status as "active" | "reconnect_required") : null,

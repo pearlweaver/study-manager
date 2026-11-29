@@ -113,3 +113,35 @@ it("keeps invalid_grant recognizable on an API error", async () => {
   await expect(googleClient("test-id", "test-secret", fetchImpl).refresh("old-refresh"))
     .rejects.toMatchObject({ status: 400, code: "invalid_grant" });
 });
+
+it("rejects malformed successful JSON instead of treating it as an empty page", async () => {
+  const fetchImpl = vi.fn(async () => new Response("{not json", { status: 200 })) as unknown as typeof fetch;
+  const client = googleClient("test-id", "test-secret", fetchImpl);
+
+  await expect(client.listCourses("token"))
+    .rejects.toMatchObject({ status: 502, code: "invalid_json_response" });
+  await expect(client.listCoursework("token", "course-1"))
+    .rejects.toMatchObject({ status: 502, code: "invalid_json_response" });
+  await expect(client.refresh("refresh-1"))
+    .rejects.toMatchObject({ status: 502, code: "invalid_json_response" });
+});
+
+it("requires the expected list array before returning a page", async () => {
+  const fetchImpl = vi.fn(async (url: string | URL | Request) => String(url).includes("/courseWork")
+    ? jsonResponse({})
+    : jsonResponse({ courses: [] })) as unknown as typeof fetch;
+  const client = googleClient("test-id", "test-secret", fetchImpl);
+
+  await expect(client.listCourses("token")).resolves.toEqual([]);
+  await expect(client.listCoursework("token", "course-1"))
+    .rejects.toMatchObject({ status: 502, code: "invalid_json_response", message: expect.stringContaining("courseWork") });
+});
+
+it("accepts an empty revoke body but not an empty list response", async () => {
+  const fetchImpl = vi.fn(async () => new Response(null, { status: 200 })) as unknown as typeof fetch;
+  const client = googleClient("test-id", "test-secret", fetchImpl);
+
+  await expect(client.revoke("token")).resolves.toBeUndefined();
+  await expect(client.listCourses("token"))
+    .rejects.toMatchObject({ status: 502, code: "invalid_json_response" });
+});

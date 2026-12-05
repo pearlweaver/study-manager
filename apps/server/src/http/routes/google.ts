@@ -35,6 +35,11 @@ export const googleRoutes =
 
     app.get("/api/integrations/google/status", async (request) => google.status(who(request).userId));
 
+    app.post("/api/integrations/google/courses", async (request) => {
+      const { googleCourseId } = z.object({ googleCourseId: z.string().min(1) }).parse(request.body);
+      return google.createCourse(who(request).userId, googleCourseId);
+    });
+
     app.post("/api/integrations/google/mappings", async (request) => {
       const drafts = z.array(mappingSchema).parse(request.body);
       await google.saveMappings(who(request).userId, drafts);

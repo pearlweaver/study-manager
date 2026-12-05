@@ -2,7 +2,7 @@
 // disconnect. Imported deadlines are ordinary deadline rows with a source tag.
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { deadlineDraftSchema, type DeadlineDraft, type GoogleMappingDraft, type GoogleStatus } from "@study/shared";
+import { deadlineDraftSchema, semesterOf, type DeadlineDraft, type GoogleMappingDraft, type GoogleStatus } from "@study/shared";
 import type { Db } from "../db/client.ts";
 import {
   courses,
@@ -14,7 +14,8 @@ import {
   googleOauthStates,
 } from "../db/schema.ts";
 import { requireRole } from "./access.ts";
-import { invalid } from "./errors.ts";
+import type { coursesOf } from "./courses.ts";
+import { invalid, notFound } from "./errors.ts";
 import { suggestCourse } from "./feeds.ts";
 import type { GoogleClient, GoogleCoursework } from "./google/client.ts";
 import { GoogleApiError } from "./google/client.ts";
@@ -32,6 +33,8 @@ export interface GoogleClassroomOptions {
   clientSecret: string;
   siteUrl: string;
   appSecret: string;
+  /** Creating a Study Manager course from a Google one goes through it. */
+  courseService: ReturnType<typeof coursesOf>;
 }
 
 /** What one sync did; `imported` counts the deadlines active afterwards. */
@@ -329,6 +332,28 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
         availableCourses,
         imported: count?.n ?? 0,
       };
+    },
+
+    /**
+     * Makes the Study Manager course a Google course lacked and maps it, so
+     * later Classroom deadlines land in it. The mapping is the user's, so a
+     * Google course someone else mapped stays out of reach.
+     */
+    async createCourse(userId: string, googleCourseId: string) {
+      const mapping = await db.query.googleCourseMappings.findFirst({
+        where: and(eq(googleCourseMappings.userId, userId), eq(googleCourseMappings.googleCourseId, googleCourseId)),
+      });
+      if (!mapping) throw notFound("unknown_google_course");
+      if (mapping.courseId) throw invalid("already_linked");
+      const course = await options.courseService.create(userId, {
+        title: mapping.googleCourseName.slice(0, 200),
+        semester: semesterOf(),
+      });
+      await db
+        .update(googleCourseMappings)
+        .set({ courseId: course.id })
+        .where(and(eq(googleCourseMappings.userId, userId), eq(googleCourseMappings.googleCourseId, googleCourseId)));
+      return course;
     },
 
     async saveMappings(userId: string, drafts: GoogleMappingDraft[]): Promise<void> {

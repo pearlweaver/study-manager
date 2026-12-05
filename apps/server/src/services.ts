@@ -81,6 +81,7 @@ export function buildServices(options: ServiceOptions) {
       clientSecret,
       siteUrl: options.siteUrl,
       appSecret: options.appSecret ?? "",
+      courseService: courses,
     }),
     googleEnabled: !!(options.googleClientId && options.googleClientSecret),
   };

@@ -23,7 +23,7 @@ describe("i18n settings", () => {
 
   it("has notebook strings", () => {
     const notebooks = en.notebooks as Record<string, unknown>;
-    for (const key of ["title", "text", "new", "name", "create", "empty", "emptyText", "open", "rename", "delete", "deleteConfirm"]) {
+    for (const key of ["title", "text", "new", "name", "create", "empty", "emptyText", "open", "rename", "delete", "deleteConfirm", "back", "sourcesTitle", "addSource", "chatTitle", "send", "clearChat", "aiKey", "noKey", "emptyAnswer", "copy"]) {
       expect(typeof notebooks[key]).toBe("string");
       expect((notebooks[key] as string).length).toBeGreaterThan(0);
     }

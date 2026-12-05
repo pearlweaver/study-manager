@@ -5,8 +5,10 @@ import type { NotebookSummary } from "@study/shared";
 import { ConfirmDialog } from "../components/Dialog";
 import { errorMessage, formatDateTime, t } from "../i18n";
 import { api } from "../lib/api";
+import { useGo } from "../lib/motion";
 
 export function NotebooksView() {
+  const go = useGo();
   const [list, setList] = useState<NotebookSummary[] | null>(null);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,6 +96,9 @@ export function NotebooksView() {
                     description={`${t.notebooks.sources(notebook.sourceCount)} · ${t.notebooks.messages(notebook.messageCount)} · ${t.notebooks.updated(formatDateTime(notebook.updatedAt))}`}
                   />
                   <div className="toolbar-row">
+                    <Button icon="arrow-right" onClick={() => go(`/notebooks/${notebook.id}`)}>
+                      {t.notebooks.open}
+                    </Button>
                     <Button icon="edit" onClick={() => setRenaming({ id: notebook.id, title: notebook.title })}>
                       {t.notebooks.rename}
                     </Button>

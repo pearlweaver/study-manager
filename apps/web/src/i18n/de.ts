@@ -679,6 +679,8 @@ export const de: Messages = {
       neverSynced: "Noch nie synchronisiert.",
       imported: (n: number) => (n === 1 ? "1 importierte Deadline" : `${n} importierte Deadlines`),
       noCourses: "Keine Google-Classroom-Kurse gefunden.",
+      createCourse: "Fach anlegen",
+      created: "Fach angelegt und zugeordnet.",
       disconnectConfirm: "Google Classroom trennen? Importierte Deadlines werden aus dem Study Manager entfernt. Du kannst dich später wieder verbinden.",
     },
     claude: "Claude",

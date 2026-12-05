@@ -680,6 +680,8 @@ export const en = {
       neverSynced: "Never synced yet.",
       imported: (n: number) => (n === 1 ? "1 imported deadline" : `${n} imported deadlines`),
       noCourses: "No Google Classroom courses found.",
+      createCourse: "Create course",
+      created: "Course created and mapped.",
       disconnectConfirm: "Disconnect Google Classroom? Imported deadlines are removed from Study Manager. You can connect again later.",
     },
     claude: "Claude",

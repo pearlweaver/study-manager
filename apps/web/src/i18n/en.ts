@@ -64,6 +64,7 @@ export const en = {
     admin: "Admin",
     signOut: "Sign out",
     notifications: "Notifications",
+    notebooks: "Notebooks",
   },
   common: {
     save: "Save",
@@ -897,6 +898,22 @@ export const en = {
     invalid_study_semester: "The semester of study is a number from 1 to 30.",
     invalid_locale: "This language is not supported.",
   } as Record<string, string>,
+  notebooks: {
+    title: "Notebooks",
+    text: "Collect material from your courses and notes, then study it in one place.",
+    new: "New notebook",
+    name: "Name",
+    create: "Create",
+    empty: "No notebooks yet.",
+    emptyText: "Create a notebook and import material from your courses.",
+    open: "Open",
+    rename: "Rename",
+    delete: "Delete",
+    deleteConfirm: "Delete this notebook with its sources and conversation?",
+    sources: (n: number) => (n === 1 ? "1 source" : `${n} sources`),
+    messages: (n: number) => (n === 1 ? "1 message" : `${n} messages`),
+    updated: (time: string) => `Updated ${time}`,
+  },
 };
 
 export type Messages = typeof en;

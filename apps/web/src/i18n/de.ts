@@ -63,6 +63,7 @@ export const de: Messages = {
     admin: "Admin",
     signOut: "Abmelden",
     notifications: "Benachrichtigungen",
+    notebooks: "Lernhefte",
   },
   common: {
     save: "Speichern",
@@ -896,4 +897,20 @@ export const de: Messages = {
     invalid_study_semester: "Das Fachsemester ist eine Zahl von 1 bis 30.",
     invalid_locale: "Diese Sprache gibt es nicht.",
   } as Record<string, string>,
+  notebooks: {
+    title: "Lernhefte",
+    text: "Sammle Material aus deinen Fächern und Notizen und lerne es an einem Ort.",
+    new: "Neues Lernheft",
+    name: "Name",
+    create: "Anlegen",
+    empty: "Noch kein Lernheft.",
+    emptyText: "Lege ein Lernheft an und importiere Material aus deinen Fächern.",
+    open: "Öffnen",
+    rename: "Umbenennen",
+    delete: "Löschen",
+    deleteConfirm: "Dieses Lernheft mit Quellen und Unterhaltung löschen?",
+    sources: (n: number) => (n === 1 ? "1 Quelle" : `${n} Quellen`),
+    messages: (n: number) => (n === 1 ? "1 Nachricht" : `${n} Nachrichten`),
+    updated: (time: string) => `Aktualisiert ${time}`,
+  },
 };

@@ -7,7 +7,7 @@ test.describe("Lernhefte", () => {
     await page.goto("/notebooks");
     await page.getByLabel("Name").fill("E2E Analysis");
     await page.getByRole("button", { name: "Anlegen", exact: true }).click();
-    await expect(page.getByText("E2E Analysis")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "E2E Analysis" }).first()).toBeVisible();
     await page.getByRole("button", { name: "Öffnen", exact: true }).first().click();
 
     await page.getByRole("button", { name: "Quelle hinzufügen" }).click();
@@ -20,7 +20,7 @@ test.describe("Lernhefte", () => {
     await expect(page.getByText("Mitschrift")).toBeVisible();
     await page.getByRole("button", { name: "Ansehen" }).click();
     await expect(page.getByRole("dialog").getByText("Satz des Pythagoras")).toBeVisible();
-    await page.getByRole("dialog").getByRole("button", { name: "Schließen" }).click();
+    await page.keyboard.press("Escape");
   });
 
   test("erklärt dem Chat, dass zuerst ein Schlüssel nötig ist", async ({ page }) => {

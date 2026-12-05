@@ -541,6 +541,52 @@ export const recordings = pgTable(
   (t) => [index().on(t.courseId)],
 );
 
+// --- Study notebooks ---------------------------------------------------------
+
+/** A private study workspace of one student, fed from their courses. */
+export const notebooks = pgTable(
+  "notebooks",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    createdAt: createdAt(),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+/** Material in a notebook: a snapshot of its text at import time. */
+export const notebookSources = pgTable(
+  "notebook_sources",
+  {
+    id: id(),
+    notebookId: uuid("notebook_id").notNull().references(() => notebooks.id, { onDelete: "cascade" }),
+    /** `file`, `shared_note`, `private_note` or `text`. */
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    courseId: uuid("course_id").references(() => courses.id, { onDelete: "set null" }),
+    fileId: uuid("file_id").references(() => files.id, { onDelete: "set null" }),
+    content: text("content").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.notebookId)],
+);
+
+/** The conversation in a notebook; the browser writes it, the server keeps it. */
+export const notebookMessages = pgTable(
+  "notebook_messages",
+  {
+    id: id(),
+    notebookId: uuid("notebook_id").notNull().references(() => notebooks.id, { onDelete: "cascade" }),
+    /** `user` or `assistant`. */
+    role: text("role").notNull(),
+    content: text("content").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.notebookId, t.createdAt)],
+);
+
 // --- Activity ---------------------------------------------------------------
 
 /** Who changed what in the shared parts; see domain/activity.ts. */

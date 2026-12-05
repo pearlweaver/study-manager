@@ -204,7 +204,8 @@ export interface NotebookDetail extends NotebookSummary {
 /** What to import into a notebook. */
 export type NotebookSourceDraft =
   | { kind: "file"; fileId: string }
-  | { kind: "shared_note" | "private_note"; courseId: string }
+  | { kind: "shared_note"; courseId: string }
+  | { kind: "private_note"; courseId: string }
   | { kind: "text"; title: string; content: string };
 
 export const notebookMessageDraftSchema = z.object({

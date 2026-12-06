@@ -48,6 +48,8 @@ export async function startScheduler(databaseUrl: string, services: Services, lo
   await boss.work("trash-purge", async () => {
     const removed = await services.files.purge();
     log.info({ removed }, "trash purged");
+    const courses = await services.courses.purge();
+    log.info({ courses }, "deleted courses purged");
     const pruned = await services.activity.prune();
     log.info({ pruned }, "old activity pruned");
   });

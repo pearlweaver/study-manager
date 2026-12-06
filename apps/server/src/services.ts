@@ -43,7 +43,7 @@ export interface ServiceOptions {
 
 export function buildServices(options: ServiceOptions) {
   const { db } = options;
-  const courses = coursesOf(db);
+  const courses = coursesOf(db, options.filesDir);
   const notes = notesOf(db);
   const recordings = recordingsOf(db, notes);
   const files = filesOf(db, options.filesDir);

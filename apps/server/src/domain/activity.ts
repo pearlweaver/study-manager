@@ -23,6 +23,7 @@ export type ActivityAction =
   | "course.created"
   | "course.changed"
   | "course.deleted"
+  | "course.restored"
   | "member.joined"
   | "member.invited"
   | "member.uninvited"

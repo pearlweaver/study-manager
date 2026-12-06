@@ -1,9 +1,9 @@
 // All subjects on a page of their own; on phones the tab bar leads here.
 import { useCallback, useEffect, useState } from "react";
-import { Button, SectionHeader } from "@study/ui";
+import { Button, Card, SectionHeader } from "@study/ui";
 import { deadlineOpen } from "../components/Agenda";
 import { NewCourseDialog } from "../components/NewCourseDialog";
-import { t, semesterName, semesterOf, today } from "../i18n";
+import { formatDateTime, t, semesterName, semesterOf, today } from "../i18n";
 import { api, type Course, type CourseProgress, type Deadline } from "../lib/api";
 import { useGo } from "../lib/motion";
 import { useSession } from "../lib/session";
@@ -16,11 +16,17 @@ export function SubjectsView() {
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
   const [due, setDue] = useState<Record<string, number>>({});
   const [creating, setCreating] = useState(false);
+  const [trash, setTrash] = useState<{ id: string; title: string; deletedAt: string }[]>([]);
 
   const load = useCallback(async () => {
-    const [p, d] = await Promise.all([api.progress(), api.deadlines({ from: new Date(`${today()}T00:00:00`).toISOString() })]);
+    const [p, d, deleted] = await Promise.all([
+      api.progress(),
+      api.deadlines({ from: new Date(`${today()}T00:00:00`).toISOString() }),
+      api.courseTrash(),
+    ]);
     setProgress(p);
     setDeadlines(d.filter(deadlineOpen));
+    setTrash(deleted);
   }, []);
   useEffect(() => {
     void load();
@@ -61,6 +67,30 @@ export function SubjectsView() {
           </section>
         );
       })}
+      {trash.length > 0 && (
+        <section className="page-section">
+          <SectionHeader title={t.course.trashTitle} description={t.course.purgeHint} />
+          <div className="ui-stack">
+            {trash.map((entry) => (
+              <Card key={entry.id} className="ui-stack">
+                <SectionHeader title={entry.title} description={t.course.deletedOn(formatDateTime(entry.deletedAt))} />
+                <div className="toolbar-row">
+                  <Button
+                    icon="restore"
+                    onClick={async () => {
+                      await api.restoreCourse(entry.id);
+                      await reloadCourses();
+                      await load();
+                    }}
+                  >
+                    {t.course.restoreCourse}
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
       {creating && (
         <NewCourseDialog
           onClose={() => setCreating(false)}

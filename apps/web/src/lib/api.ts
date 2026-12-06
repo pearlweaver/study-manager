@@ -421,6 +421,8 @@ export const api = {
   disconnectApp: (id: string) => del(`/api/connected-apps/${id}`),
 
   courses: () => get<Course[]>("/api/courses"),
+  courseTrash: () => get<{ id: string; title: string; deletedAt: string }[]>("/api/courses/trash"),
+  restoreCourse: (id: string) => post<void>(`/api/courses/${id}/restore`),
   course: (id: string) => get<Course>(`/api/courses/${id}`),
   createCourse: (draft: Partial<CourseDraft> & { semester: string }) => post<Course>("/api/courses", draft),
   updateCourse: (id: string, change: { title?: string; semester?: string; credits?: number | null }) => patch(`/api/courses/${id}`, change),

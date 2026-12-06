@@ -36,6 +36,16 @@ export type FileFolder = (typeof FILE_FOLDERS)[number];
 /** `WiSe26-27` or `SoSe27`. */
 export const semesterSchema = z.string().regex(/^(WiSe\d{2}-\d{2}|SoSe\d{2})$/, "Semester like WiSe26-27 or SoSe27");
 
+/** The semester a date falls in: winter from October to March. */
+export function semesterOf(date = new Date()): string {
+  const year = date.getFullYear() % 100;
+  const month = date.getMonth() + 1;
+  const pad = (n: number) => String((n + 100) % 100).padStart(2, "0");
+  if (month >= 10) return `WiSe${pad(year)}-${pad(year + 1)}`;
+  if (month <= 3) return `WiSe${pad(year - 1)}-${pad(year)}`;
+  return `SoSe${pad(year)}`;
+}
+
 /** A subject comes from a module of the catalogue, or is made by hand with a title. */
 export const courseDraftSchema = z
   .object({
@@ -127,6 +137,34 @@ export type TaskDraft = z.infer<typeof taskDraftSchema>;
 
 /** How long a task planned at a time but without an estimate is blocked out. */
 export const DEFAULT_SLOT_MINUTES = 60;
+
+// --- Google Classroom ---------------------------------------------------
+
+/** Which subject a Classroom course feeds, and whether its work is imported. */
+export interface GoogleMappingDraft {
+  googleCourseId: string;
+  courseId: string | null;
+  import: boolean;
+  /** Make a new Study Manager course for it (merged if one has the same name). */
+  create?: boolean;
+}
+
+/** What the settings page needs to show the Classroom connection. */
+export interface GoogleStatus {
+  connected: boolean;
+  status: "active" | "reconnect_required" | null;
+  lastSyncedAt: string | null;
+  error: string | null;
+  courses: {
+    googleCourseId: string;
+    name: string;
+    courseId: string | null;
+    import: boolean;
+    suggestedCourseId: string | null;
+  }[];
+  availableCourses: { id: string; title: string }[];
+  imported: number;
+}
 
 // --- Calendar subscriptions ---------------------------------------------
 

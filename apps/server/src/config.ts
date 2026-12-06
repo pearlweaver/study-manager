@@ -17,6 +17,9 @@ const schema = z.object({
   PORT: z.coerce.number().default(3000),
   /** Set once mail goes out (Brevo); without it, links are handed to the admin. */
   SMTP_HOST: z.string().optional(),
+  /** Google Classroom import; both credentials are needed, empty Compose values stay unset. */
+  GOOGLE_CLIENT_ID: z.string().optional().transform((v) => v || undefined),
+  GOOGLE_CLIENT_SECRET: z.string().optional().transform((v) => v || undefined),
   /** Tasks are planned in local time. */
   TZ: z.string().default("Europe/Berlin"),
 });

@@ -1,5 +1,5 @@
 // The backend, as the web app calls it. Every call carries the session token.
-import type { CourseDraft, CourseRole, DeadlineDraft, FeedDraft, FileFolder, Locale, ModuleData, ProgramDraft, TaskDraft } from "@study/shared";
+import type { CourseDraft, CourseRole, DeadlineDraft, FeedDraft, FileFolder, GoogleMappingDraft, GoogleStatus, Locale, ModuleData, ProgramDraft, TaskDraft } from "@study/shared";
 import { accessToken } from "./auth";
 
 export class ApiError extends Error {
@@ -399,6 +399,7 @@ export class NotesConflictError extends ApiError {
 // --- Calls ---------------------------------------------------------------
 
 export const api = {
+  config: () => get<{ anonKey: string; mail: boolean; googleEnabled: boolean }>("/api/config"),
   me: () => get<Me>("/api/me"),
   updateProfile: (change: { displayName?: string; studies?: string | null; semester?: number | null; locale?: Locale }) => patch("/api/me", change),
   uploadAvatar: (picture: Blob) => {
@@ -420,6 +421,8 @@ export const api = {
   disconnectApp: (id: string) => del(`/api/connected-apps/${id}`),
 
   courses: () => get<Course[]>("/api/courses"),
+  courseTrash: () => get<{ id: string; title: string; deletedAt: string }[]>("/api/courses/trash"),
+  restoreCourse: (id: string) => post<void>(`/api/courses/${id}/restore`),
   course: (id: string) => get<Course>(`/api/courses/${id}`),
   createCourse: (draft: Partial<CourseDraft> & { semester: string }) => post<Course>("/api/courses", draft),
   updateCourse: (id: string, change: { title?: string; semester?: string; credits?: number | null }) => patch(`/api/courses/${id}`, change),
@@ -494,6 +497,12 @@ export const api = {
   refreshFeed: (id: string) => post(`/api/feeds/${id}/refresh`),
   series: () => get<Series[]>("/api/series"),
   assignSeries: (feedId: string, title: string, courseId: string | null) => put("/api/series", { feedId, title, courseId }),
+
+  googleStart: () => get<{ url: string }>("/api/integrations/google/start"),
+  googleStatus: () => get<GoogleStatus>("/api/integrations/google/status"),
+  googleSaveMappings: (mappings: GoogleMappingDraft[]) => post<void>("/api/integrations/google/mappings", mappings),
+  googleSync: () => post<void>("/api/integrations/google/sync"),
+  googleDisconnect: () => del("/api/integrations/google"),
 
   programs: () => get<Program[]>("/api/programs"),
   createProgram: (draft: ProgramDraft) => post<{ id: string }>("/api/programs", draft),

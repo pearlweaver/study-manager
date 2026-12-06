@@ -134,6 +134,8 @@ services:
       BACKUP_DIR: /data/backups
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-warn}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - ${DATA_DIR:-study-data}:/data
 

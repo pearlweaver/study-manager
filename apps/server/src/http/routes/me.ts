@@ -13,7 +13,11 @@ export const meRoutes =
   (services: Services): FastifyPluginAsync =>
   async (app) => {
     /** What the web app needs before anyone signs in. */
-    app.get("/api/config", async () => ({ anonKey: services.anonKey, mail: services.mailEnabled }));
+    app.get("/api/config", async () => ({
+      anonKey: services.anonKey,
+      mail: services.mailEnabled,
+      googleEnabled: services.googleEnabled,
+    }));
 
     /**
      * The mails the sign-in service sends, in every language. It fetches them

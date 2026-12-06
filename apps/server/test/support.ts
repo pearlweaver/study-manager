@@ -10,6 +10,7 @@ import type { Accounts } from "../src/auth/accounts.ts";
 import type { Authenticator, Identity } from "../src/auth/identity.ts";
 import { createDb, migrateDb } from "../src/db/client.ts";
 import { profiles } from "../src/db/schema.ts";
+import type { GoogleClient } from "../src/domain/google/client.ts";
 import { wordEmbedder } from "../src/search/embedder.ts";
 import { buildServices } from "../src/services.ts";
 
@@ -78,7 +79,14 @@ const fakeAuthenticator: Authenticator = {
   },
 };
 
-export async function world(feeds: Record<string, string> = {}) {
+export interface WorldOptions {
+  googleClient?: GoogleClient;
+  googleClientId?: string;
+  googleClientSecret?: string;
+  appSecret?: string;
+}
+
+export async function world(feeds: Record<string, string> = {}, options: WorldOptions = {}) {
   const { base, test } = testUrl();
   const admin = postgres(base, { max: 1, onnotice: () => {} });
   const exists = await admin`select 1 from pg_database where datname = 'study_test'`;
@@ -88,7 +96,7 @@ export async function world(feeds: Record<string, string> = {}) {
 
   const { db, client } = createDb(test);
   await client.unsafe(
-    "truncate profiles, programs, modules, enrollments, courses, course_members, course_invites, files, deadlines, tasks, feeds, feed_events, series_assignments, api_tokens, course_notes, private_notes, decks, cards, card_states, reviews, card_proposals, chunks, recordings, activity cascade",
+    "truncate profiles, programs, modules, enrollments, courses, course_members, course_invites, files, deadlines, deadline_done, tasks, feeds, feed_events, series_assignments, api_tokens, course_notes, private_notes, decks, cards, card_states, reviews, card_proposals, chunks, recordings, activity, google_connections, google_oauth_states, google_course_mappings, google_coursework cascade",
   );
   const filesDir = await mkdtemp(join(tmpdir(), "study-files-"));
   const accounts = memoryAccounts();
@@ -103,6 +111,10 @@ export async function world(feeds: Record<string, string> = {}) {
       if (!(url in feeds)) throw new Error(`HTTP 404 for ${url}`);
       return feeds[url]!;
     },
+    googleClient: options.googleClient,
+    googleClientId: options.googleClientId,
+    googleClientSecret: options.googleClientSecret,
+    appSecret: options.appSecret ?? "test-app-secret-at-least-32-characters",
   });
 
   let counter = 0;

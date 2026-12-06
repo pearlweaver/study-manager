@@ -401,6 +401,27 @@ export function mcpServer(services: Services, identity: Identity): McpServer {
     },
   );
 
+  // --- Google Classroom ---------------------------------------------------
+
+  tool(
+    "list_google_courses",
+    "The Google Classroom courses of the user's connected account, with the Study Manager course each is mapped to and a suggestion. Connecting Google Classroom itself happens in the settings (Settings → Calendar), not here.",
+    {},
+    async () => {
+      const status = await services.googleClassroom.status(user);
+      if (!status.connected) return { connected: false, hint: "No Google Classroom account is connected. The user connects it in Settings → Calendar → Google Classroom." };
+      return { connected: true, courses: status.courses, availableCourses: status.availableCourses };
+    },
+    true,
+  );
+
+  tool(
+    "create_course_from_google",
+    "Creates a Study Manager course from a connected Google Classroom course and maps it, so its assignment deadlines land in it. The user becomes the course's owner. Ask the user before creating a shared course.",
+    { google_course_id: z.string().min(1) },
+    ({ google_course_id }) => services.googleClassroom.createCourse(user, google_course_id),
+  );
+
   return server;
 }
 

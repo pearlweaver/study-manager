@@ -12,7 +12,7 @@ import type { Db } from "../db/client.ts";
 import { courseMembers, courses, deadlineDone, deadlines, profiles, tasks } from "../db/schema.ts";
 import { requireRole, roleIn } from "./access.ts";
 import { changes, record } from "./activity.ts";
-import { invalid, notFound } from "./errors.ts";
+import { forbidden, invalid, notFound } from "./errors.ts";
 
 export interface DeadlineView {
   id: string;
@@ -78,7 +78,7 @@ export function planningOf(db: Db) {
     notes: row.notes,
     createdBy: creator ?? null,
     createdById: row.createdBy,
-    editable: row.courseId ? (await roleIn(db, userId, row.courseId)) !== "viewer" : row.ownerId === userId,
+    editable: row.source !== "google_classroom" && (row.courseId ? (await roleIn(db, userId, row.courseId)) !== "viewer" : row.ownerId === userId),
     done: !!doneAt,
     doneAt: doneAt?.toISOString() ?? null,
   });
@@ -88,6 +88,9 @@ export function planningOf(db: Db) {
     if (!row) throw notFound("unknown_deadline");
     if (row.courseId) await requireRole(db, userId, row.courseId, "editor");
     else if (row.ownerId !== userId) throw notFound("unknown_deadline");
+    // Imported deadlines belong to Google. Even a course editor must not
+    // change or delete them: that would break the link and the user's tick-off.
+    if (row.source === "google_classroom") throw forbidden("read_only_deadline");
     return row;
   };
 

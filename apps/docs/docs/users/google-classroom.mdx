@@ -1,0 +1,57 @@
+---
+title: "Google Classroom"
+sidebar_position: 11
+description: "Bring assignment due dates from Google Classroom into Study Manager."
+---
+
+# Google Classroom
+
+If your teachers publish work in Google Classroom, Study Manager can show its **due dates as deadlines** – in your courses, in *Today* and in your planner. You connect your own Google account once. Study Manager only reads your courses and assignments; it never writes anything back to Google.
+
+The section is only shown if the person who runs your Study Manager has set it up. If you cannot see it, ask them.
+
+## Connecting
+
+Go to *Settings → Calendar → Google Classroom* and choose **Connect Google Classroom**. Google asks you to sign in and to allow Study Manager to read your courses and your own coursework. Confirm, and you return to the settings page.
+
+## Matching your courses
+
+Google course names rarely match Study Manager course names exactly, so take a look once. For every Google course you find a suggestion:
+
+- Choose a **Study Manager course** to put the deadlines there, so everyone in that course can see and tick them off.
+- Choose **Private (only me)** if the course is only yours.
+- Choose **Don't import** to leave that course out.
+
+Press **Save**. You can change a choice later; deadlines already imported move with the course. Deadlines you created yourself are never changed or removed.
+
+New Google courses are handled automatically: if you already have a Study Manager course with exactly the same name, the deadlines go there; otherwise Study Manager creates a course for it in the current semester (you become its owner) and maps it. You can change every choice:
+
+- Choose a **Study Manager course** to merge the deadlines into it.
+- Choose **Create new course** to make one named after the Google course.
+- Choose **Private (only me)** or **Don't import** to leave the course out.
+
+Your Claude can create a course from a Google one too, through MCP (`create_course_from_google`).
+
+## Where the deadlines appear
+
+Imported deadlines look like other deadlines: in *Today*, in *Todos*, on the course overview, in the week and month planner, and in the calendar subscription link you use on your phone. You can tick them off for yourself. The note of an imported deadline has the link to the assignment in Google Classroom.
+
+When you hand in an assignment in Google Classroom, the next import ticks the deadline off for you. A missing submission never unties it: what you ticked yourself stays ticked.
+
+Imported deadlines are **read-only** in Study Manager. Change a due date in Google Classroom and press **Sync now** (or wait for the next import); Study Manager does not send changes back.
+
+The files attached to your assignments (PDFs, Word documents and so on) are added to the mapped course as documents in *Other*. Google Docs, Sheets and Slides are saved as PDF. Only courses in which you may add documents receive them, and a file that is already there by name is not added again.
+
+## Automatic import and Sync now
+
+Study Manager checks Google Classroom about once an hour. New assignments, changed due dates and withdrawn assignments are picked up without you doing anything. If you need it immediately, press **Sync now** in the settings. The page also shows when the last import ran.
+
+## Reconnecting in Testing mode
+
+If your installation is in Google's **Testing** mode (the usual setup), Google expires the connection roughly once a week. When that happens, the settings show **Reconnect**: choose it, sign in and approve the request again. Your course choices, imported deadlines and tick-offs stay as they are.
+
+## Disconnecting
+
+**Disconnect** removes the connection and the imported deadlines. Your own deadlines and your tick-off history are kept, and you can connect again later.
+
+See also: [Deadlines and tasks](/users/deadlines-and-tasks), [Planning and calendar](/users/planning-and-calendar).

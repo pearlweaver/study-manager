@@ -20,7 +20,7 @@ Browser / Claude
 ```
 
 - `web` is **Caddy** with the built web app and the file `infra/caddy/Caddyfile`: it is the one address to the outside.
-- `server` is **Fastify**: REST API under `/api`, the **MCP server** under `/mcp`, the calendar subscription feed under `/ical` and **pg-boss** background jobs (calendar subscriptions, search index, backups, trash).
+- `server` is **Fastify**: REST API under `/api`, the **MCP server** under `/mcp`, the calendar subscription feed under `/ical` and **pg-boss** background jobs (calendar subscriptions, Google Classroom deadlines, search index, backups, trash).
 - `auth` is **Supabase Auth (GoTrue)**: sign-in, passkeys, TOTP and an **OAuth 2.1 server** through which MCP clients such as Claude sign in. The server checks the tokens against the JWKS.
 - `db` is **PostgreSQL 17** (Supabase image with `pgvector` for the search).
 
@@ -31,7 +31,7 @@ Browser / Claude
 | `domain/` | The domain logic, one file per area (`courses`, `files`, `planning`, `calendar`, `notes`, `flashcards`, `programs`, `recordings`, `inbox` …). Plain functions on the database; **this is where permissions belong** (`access.ts`: roles) |
 | `http/` | Fastify routes that point thinly to `domain/` |
 | `mcp/` | The MCP server: tools that call the same `domain/` logic with the user's permissions |
-| `jobs/` | Scheduled jobs (`scheduler.ts`, `backup.ts`) |
+| `jobs/` | Scheduled jobs (`scheduler.ts`, `backup.ts`): feeds-refresh and Google Classroom sync run hourly at different minutes (`:17` and `:37`), plus search index, backups and trash |
 | `search/` | Search by meaning (embeddings, local) and wording (PostgreSQL full text with the `simple` configuration, the same for every language), fused by rank |
 | `db/` | Drizzle schema (`schema.ts`) and migrations (`drizzle/`) |
 

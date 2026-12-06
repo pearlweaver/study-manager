@@ -1,7 +1,7 @@
 // The language of the interface, chosen once when the page loads: the one
 // stored with the profile (cached in the browser), else the browser's, else
 // English. Changing it reloads the page, so every text can be a plain value.
-import { LOCALES, type Locale, matchLocale } from "@study/shared";
+import { LOCALES, type Locale, matchLocale, semesterOf } from "@study/shared";
 import { ApiError, FileTooLargeError, MAX_UPLOAD_MB } from "../lib/api";
 import { readStored, writeStored } from "../lib/stored";
 import { de } from "./de";
@@ -128,15 +128,8 @@ export function semesterName(id: string): string {
   return summer ? t.time.summer(summer[1]!) : id;
 }
 
-/** The semester a date falls in: winter from October to March. */
-export function semesterOf(date = new Date()): string {
-  const year = date.getFullYear() % 100;
-  const month = date.getMonth() + 1;
-  const pad = (n: number) => String((n + 100) % 100).padStart(2, "0");
-  if (month >= 10) return `WiSe${pad(year)}-${pad(year + 1)}`;
-  if (month <= 3) return `WiSe${pad(year - 1)}-${pad(year)}`;
-  return `SoSe${pad(year)}`;
-}
+/** The semester a date falls in: winter from October to March (from `@study/shared`). */
+export { semesterOf };
 
 export function nextSemesters(count = 4): string[] {
   const list = [semesterOf()];

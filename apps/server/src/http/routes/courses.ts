@@ -11,6 +11,7 @@ export const courseRoutes =
     type WithId = { Params: { id: string } };
 
     app.get("/api/courses", async (request) => c.list(who(request).userId));
+    app.get("/api/courses/trash", async (request) => c.trash(who(request).userId));
     app.post("/api/courses", async (request) => c.create(who(request).userId, request.body as never));
     app.get<WithId>("/api/courses/:id", async (request) => c.get(who(request).userId, request.params.id));
     app.patch<WithId>("/api/courses/:id", async (request) => {
@@ -18,6 +19,10 @@ export const courseRoutes =
         .object({ title: z.string().optional(), semester: z.string().optional(), credits: z.number().nullable().optional() })
         .parse(request.body);
       await c.update(who(request).userId, request.params.id, change);
+      return { ok: true };
+    });
+    app.post<WithId>("/api/courses/:id/restore", async (request) => {
+      await c.restore(who(request).userId, request.params.id);
       return { ok: true };
     });
     app.delete<WithId>("/api/courses/:id", async (request) => {

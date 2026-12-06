@@ -15,6 +15,30 @@ test.describe("Ein Fach", () => {
     await expect(page.getByText("Sina Okafor", { exact: true })).toBeVisible();
   });
 
+  test("benennt das Fach um", async ({ page }) => {
+    await page.getByRole("button", { name: "Fach umbenennen" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name des Fachs").fill("Regelungstechnik II");
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Regelungstechnik II" })).toBeVisible();
+    // Back to the seeded name, so the next tests find it.
+    await page.getByRole("button", { name: "Fach umbenennen" }).click();
+    await page.getByRole("dialog").getByLabel("Name des Fachs").fill("Regelungstechnik");
+    await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Regelungstechnik" })).toBeVisible();
+  });
+
+  test("fragt auf der Fächer-Seite vor dem Löschen, statt weiterzuleiten", async ({ page }) => {
+    await page.goto("/faecher");
+    await page.getByRole("button", { name: "Aktionen für Regelungstechnik" }).click();
+    await page.getByRole("menuitem", { name: /löschen|verlassen/i }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/faecher/);
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("legt eine Deadline im Überblick an", async ({ page }) => {
     await page.getByRole("button", { name: "Deadline", exact: true }).click();
     await page.getByLabel("Titel, z. B. Klausur oder Abgabe Blatt 3").fill("Testat Bode");

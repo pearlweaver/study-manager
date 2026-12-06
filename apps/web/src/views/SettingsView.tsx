@@ -26,6 +26,7 @@ import {
 import { Avatar } from "../components/Avatar";
 import { CopyField, ConfirmDialog, Dialog } from "../components/Dialog";
 import { TranscriptionSettings } from "../components/TranscriptionSettings";
+import { GoogleClassroomSettings } from "./GoogleClassroomSettings";
 import { ProgramsView } from "./ProgramsView";
 import { LANGUAGE_NAMES, LOCALES, type Locale, locale, switchLocale, t, errorMessage, formatDate, formatDateTime, today } from "../i18n";
 import { api, type DeletionCheck, type Feed, type Series } from "../lib/api";
@@ -113,6 +114,7 @@ export function SettingsView() {
                   <>
                     <PhoneCalendar />
                     <Feeds />
+                    <GoogleClassroomSettings />
                   </>
                 }
               />

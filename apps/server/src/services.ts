@@ -9,6 +9,8 @@ import { connectedAppsOf } from "./domain/connectedApps.ts";
 import { coursesOf } from "./domain/courses.ts";
 import { filesOf } from "./domain/files.ts";
 import { flashcardsOf } from "./domain/flashcards.ts";
+import { googleClassroomOf } from "./domain/googleClassroom.ts";
+import { googleClient, type GoogleClient } from "./domain/google/client.ts";
 import { inboxOf } from "./domain/inbox.ts";
 import { invitationsOf } from "./domain/invitations.ts";
 import { notesOf } from "./domain/notes.ts";
@@ -32,13 +34,22 @@ export interface ServiceOptions {
   embedder?: Embedder;
   /** Whether the sign-in service can send mail. */
   mailEnabled?: boolean;
+  /** Google Classroom is only offered when both credentials are set. */
+  googleClientId?: string;
+  googleClientSecret?: string;
+  appSecret?: string;
+  googleClient?: GoogleClient;
 }
 
 export function buildServices(options: ServiceOptions) {
   const { db } = options;
-  const courses = coursesOf(db);
+  const courses = coursesOf(db, options.filesDir);
   const notes = notesOf(db);
   const recordings = recordingsOf(db, notes);
+  const files = filesOf(db, options.filesDir);
+  const clientId = options.googleClientId ?? "";
+  const clientSecret = options.googleClientSecret ?? "";
+  const google = options.googleClient ?? googleClient(clientId, clientSecret);
   return {
     db,
     authenticator: options.authenticator,
@@ -60,11 +71,22 @@ export function buildServices(options: ServiceOptions) {
       void fileId;
     },
     programs: programsOf(db, options.filesDir),
-    files: filesOf(db, options.filesDir),
+    files,
     planning: planningOf(db),
     calendar: calendarOf(db, options.fetchText),
     keys: keysOf(db),
     connectedApps: connectedAppsOf(db),
+    googleClassroom: googleClassroomOf(db, {
+      client: google,
+      clientId,
+      clientSecret,
+      siteUrl: options.siteUrl,
+      appSecret: options.appSecret ?? "",
+      courseService: courses,
+      fileService: files,
+      filesDir: options.filesDir,
+    }),
+    googleEnabled: !!(options.googleClientId && options.googleClientSecret),
   };
 }
 

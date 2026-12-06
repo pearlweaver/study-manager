@@ -66,6 +66,11 @@ export function CourseView() {
   const [members, setMembers] = useState<Member[]>([]);
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const { reloadCourses } = useSession();
   const tab = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? (params.get("tab") as Tab) : "ueberblick";
   const show = (value: Tab) => setParams(value === "ueberblick" ? {} : { tab: value });
   // The lecture mode lives in the address, so that a reload stays in it.
@@ -108,6 +113,27 @@ export function CourseView() {
   }
   const tabs = [...MAIN_TABS, ...((MORE_TABS as readonly string[]).includes(tab) ? [tab] : [])].map((value) => ({ id: value, label: TAB_LABEL[value as Tab] }));
 
+  const openRename = () => {
+    setNewTitle(course.title);
+    setNameError(null);
+    setRenaming(true);
+  };
+  const saveName = async () => {
+    if (!newTitle.trim() || savingName) return;
+    setSavingName(true);
+    setNameError(null);
+    try {
+      await api.updateCourse(course.id, { title: newTitle });
+      setRenaming(false);
+      await load();
+      await reloadCourses();
+    } catch (e) {
+      setNameError(errorMessage(e));
+    } finally {
+      setSavingName(false);
+    }
+  };
+
   return (
     <div className={`page course-page ${wide ? "course-wide" : ""}`}>
       <Card as="header" tone={tone} glow grain className={tab === "ueberblick" ? "course-head" : "course-head compact"} style={{ viewTransitionName: `fach-${course.id}` }}>
@@ -118,6 +144,7 @@ export function CourseView() {
               <Icon name={courseIcon(course.title)} size={32} />
             </span>
             <h1 className="ui-display">{course.title}</h1>
+            {canEdit && <IconButton icon="edit" label={t.course.renameCourse} onClick={openRename} />}
           </div>
           <p className="course-head-meta">
             {[course.number, t.roles[course.role], course.credits != null ? t.programs.credits(course.credits) : null].filter(Boolean).join(" · ")}
@@ -135,6 +162,23 @@ export function CourseView() {
         </div>
         <Illustration kind="buecher" className="course-head-picture" />
       </Card>
+
+      {renaming && (
+        <Dialog
+          title={t.course.renameCourse}
+          onClose={() => setRenaming(false)}
+          footer={
+            <>
+              <Button onClick={() => setRenaming(false)}>{t.common.cancel}</Button>
+              <Button variant="primary" loading={savingName} onClick={() => void saveName()}>
+                {t.common.save}
+              </Button>
+            </>
+          }
+        >
+          <TextField label={t.course.nameLabel} value={newTitle} maxLength={200} error={nameError ?? undefined} onChange={(e) => setNewTitle(e.target.value)} />
+        </Dialog>
+      )}
 
       <div className="course-tabs-row">
         <Tabs

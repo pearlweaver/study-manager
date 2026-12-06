@@ -1,9 +1,11 @@
 // Subjects and who is in them.
 import { randomBytes } from "node:crypto";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { COLORS, courseDraftSchema, type CourseDraft, type CourseRole, type Locale } from "@study/shared";
 import type { Db } from "../db/client.ts";
-import { courseInvites, courseMembers, courses, modules, profiles } from "../db/schema.ts";
+import { courseInvites, courseMembers, courses, files, googleCourseMappings, modules, profiles } from "../db/schema.ts";
 import { requireRole } from "./access.ts";
 import { changes, record } from "./activity.ts";
 import { invalid, notFound } from "./errors.ts";
@@ -33,7 +35,10 @@ export interface MemberView {
 /** Days an invitation link stays valid. */
 const INVITE_DAYS = 14;
 
-export function coursesOf(db: Db) {
+/** How long a deleted course can be restored before it is purged. */
+export const COURSE_TRASH_DAYS = 30;
+
+export function coursesOf(db: Db, filesDir: string) {
   const view = async (userId: string, courseIds?: string[]): Promise<CourseView[]> => {
     const rows = await db
       .select({
@@ -140,11 +145,54 @@ export function coursesOf(db: Db) {
         .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.userId, userId)));
     },
 
-    /** Deletes the subject for everyone; only an owner may. */
+    /** Deletes the subject for everyone; only an owner may. Restorable for 30 days. */
     async remove(userId: string, courseId: string) {
       await requireRole(db, userId, courseId, "owner");
       const [course] = await db.update(courses).set({ deletedAt: new Date() }).where(eq(courses.id, courseId)).returning();
+      // A Classroom mapping must not keep pointing into the trash; it becomes
+      // private (or stays skipped) and can be mapped again after a restore.
+      await db.update(googleCourseMappings).set({ courseId: null }).where(eq(googleCourseMappings.courseId, courseId));
       await record(db, { courseId, actorId: userId, action: "course.deleted", subjectId: courseId, subject: course!.title });
+    },
+
+    /** Deleted courses the user owns and may restore, newest first. */
+    async trash(userId: string): Promise<{ id: string; title: string; deletedAt: string }[]> {
+      const rows = await db
+        .select({ id: courses.id, title: courses.title, deletedAt: courses.deletedAt })
+        .from(courses)
+        .innerJoin(courseMembers, eq(courseMembers.courseId, courses.id))
+        .where(and(eq(courseMembers.userId, userId), eq(courseMembers.role, "owner"), isNotNull(courses.deletedAt)))
+        .orderBy(desc(courses.deletedAt));
+      return rows.map((row) => ({ id: row.id, title: row.title, deletedAt: row.deletedAt!.toISOString() }));
+    },
+
+    /** Brings a deleted course back for its members; only an owner may. */
+    async restore(userId: string, courseId: string) {
+      // Deliberately without the deleted filter: the course is in the trash.
+      const [member] = await db
+        .select({ id: courses.id, title: courses.title })
+        .from(courses)
+        .innerJoin(courseMembers, eq(courseMembers.courseId, courses.id))
+        .where(and(eq(courses.id, courseId), eq(courseMembers.userId, userId), eq(courseMembers.role, "owner"), isNotNull(courses.deletedAt)));
+      if (!member) throw notFound("unknown_course");
+      await db.update(courses).set({ deletedAt: null }).where(eq(courses.id, courseId));
+      await record(db, { courseId, actorId: userId, action: "course.restored", subjectId: courseId, subject: member.title });
+    },
+
+    /** Physically removes courses deleted more than `days` ago, files included. */
+    async purge(days = COURSE_TRASH_DAYS): Promise<number> {
+      const cutoff = new Date(Date.now() - days * 86_400_000);
+      const old = await db
+        .select({ id: courses.id })
+        .from(courses)
+        .where(and(isNotNull(courses.deletedAt), lt(courses.deletedAt, cutoff)));
+      for (const { id } of old) {
+        const stored = await db.select({ path: files.path }).from(files).where(eq(files.courseId, id));
+        for (const file of stored) await rm(join(filesDir, file.path), { force: true });
+        // Cascades documents, deadlines, notes, decks, recordings, members and activity.
+        await db.delete(courses).where(eq(courses.id, id));
+      }
+      return old.length;
     },
 
     async members(userId: string, courseId: string): Promise<MemberView[]> {

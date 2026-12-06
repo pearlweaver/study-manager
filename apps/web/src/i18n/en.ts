@@ -200,6 +200,8 @@ export const en = {
     noPrograms: "You are not studying a programme with a module catalogue yet. Under Settings → Programme you can choose or create one.",
   },
   course: {
+    renameCourse: "Rename course",
+    nameLabel: "Course name",
     oldWord: "Older Word files (.doc) cannot be shown here. Save them in Word as .docx or PDF, or download them.",
     wordFailed: "The Word document cannot be shown. You can download it.",
     tabs: {

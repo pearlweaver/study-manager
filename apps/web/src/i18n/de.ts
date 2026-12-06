@@ -199,6 +199,8 @@ export const de: Messages = {
     noPrograms: "Du studierst noch keinen Studiengang mit Modulkatalog. Unter Einstellungen → Studiengang kannst du einen wählen oder anlegen.",
   },
   course: {
+    renameCourse: "Fach umbenennen",
+    nameLabel: "Name des Fachs",
     oldWord: "Ältere Word-Dateien (.doc) lassen sich hier nicht anzeigen. Speichere sie in Word als .docx oder PDF, oder lade sie herunter.",
     wordFailed: "Das Word-Dokument lässt sich nicht anzeigen. Du kannst es herunterladen.",
     tabs: {

@@ -57,4 +57,4 @@ docker compose exec server node -e "fetch('http://127.0.0.1:3000/api/health').th
 
 ## Housekeeping
 
-Background jobs run by themselves: calendar subscriptions every hour, the search every 10 minutes, the backup at night at 3:30 and emptying the trash (after 30 days) at 3:45, each in your `TZ`.
+Background jobs run by themselves: calendar subscriptions every hour, the search every 10 minutes, the backup at night at 3:30 and emptying the trash (files and deleted courses, after 30 days) at 3:45, each in your `TZ`.

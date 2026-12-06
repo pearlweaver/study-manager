@@ -16,13 +16,15 @@ function Section({ title, text, children }: { title: string; text?: string; chil
   );
 }
 
-function mappingValue(course: GoogleStatus["courses"][number]): string {
+function mappingValue(course: GoogleStatus["courses"][number], creating: boolean): string {
+  if (creating) return "create";
   if (!course.import) return "skip";
   if (!course.courseId) return "private";
   return course.courseId;
 }
 
-function mappingDraft(course: GoogleStatus["courses"][number]): GoogleMappingDraft {
+function mappingDraft(course: GoogleStatus["courses"][number], creating: boolean): GoogleMappingDraft {
+  if (creating) return { googleCourseId: course.googleCourseId, courseId: null, import: true, create: true };
   if (!course.import) return { googleCourseId: course.googleCourseId, courseId: null, import: false };
   return { googleCourseId: course.googleCourseId, courseId: course.courseId, import: true };
 }
@@ -37,8 +39,8 @@ export function GoogleClassroomSettings() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const [creating, setCreating] = useState<string | null>(null);
-  const [created, setCreated] = useState(false);
+  /** Google courses the user wants a new Study Manager course for. */
+  const [createChoices, setCreateChoices] = useState<Record<string, boolean>>({});
   const [queryNotice, setQueryNotice] = useState<"connected" | "error" | null>(null);
 
   const load = useCallback(async () => {
@@ -103,7 +105,8 @@ export function GoogleClassroomSettings() {
     setError(null);
     setSaved(false);
     try {
-      await api.googleSaveMappings(status.courses.map(mappingDraft));
+      await api.googleSaveMappings(status.courses.map((course) => mappingDraft(course, !!createChoices[course.googleCourseId])));
+      setCreateChoices({});
       setSaved(true);
       await load();
     } catch (e) {
@@ -142,24 +145,14 @@ export function GoogleClassroomSettings() {
     }
   };
 
-  const createCourse = async (googleCourseId: string) => {
-    setCreating(googleCourseId);
-    setError(null);
-    setSaved(false);
-    setCreated(false);
-    try {
-      await api.googleCreateCourse(googleCourseId);
-      setCreated(true);
-      await load();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setCreating(null);
-    }
-  };
-
   const setMapping = (googleCourseId: string, value: string) => {
     setSaved(false);
+    setCreateChoices((current) => {
+      const next = { ...current };
+      if (value === "create") next[googleCourseId] = true;
+      else delete next[googleCourseId];
+      return next;
+    });
     setStatus((current) => {
       if (!current) return current;
       return {
@@ -214,26 +207,21 @@ export function GoogleClassroomSettings() {
             <div className="ui-stack">
               <p className="quiet small">{t.settings.googleClassroom.mappingText}</p>
               {status.courses.map((course) => (
-                <div key={course.googleCourseId} className="toolbar-row">
-                  <Select
-                    label={course.name}
-                    value={mappingValue(course)}
-                    onChange={(e) => setMapping(course.googleCourseId, e.target.value)}
-                  >
-                    <option value="skip">{t.settings.googleClassroom.skip}</option>
-                    <option value="private">{t.settings.googleClassroom.private}</option>
-                    {status.availableCourses.map((available) => (
-                      <option key={available.id} value={available.id}>
-                        {available.title}
-                      </option>
-                    ))}
-                  </Select>
-                  {course.import && !course.courseId && (
-                    <Button size="sm" icon="plus" loading={creating === course.googleCourseId} onClick={() => void createCourse(course.googleCourseId)}>
-                      {t.settings.googleClassroom.createCourse}
-                    </Button>
-                  )}
-                </div>
+                <Select
+                  key={course.googleCourseId}
+                  label={course.name}
+                  value={mappingValue(course, !!createChoices[course.googleCourseId])}
+                  onChange={(e) => setMapping(course.googleCourseId, e.target.value)}
+                >
+                  <option value="skip">{t.settings.googleClassroom.skip}</option>
+                  <option value="private">{t.settings.googleClassroom.private}</option>
+                  <option value="create">{t.settings.googleClassroom.createOption}</option>
+                  {status.availableCourses.map((available) => (
+                    <option key={available.id} value={available.id}>
+                      {available.title}
+                    </option>
+                  ))}
+                </Select>
               ))}
             </div>
           ) : (
@@ -247,7 +235,6 @@ export function GoogleClassroomSettings() {
               </Button>
             )}
             {saved && status.courses.length > 0 && <span className="quiet small">{t.settings.googleClassroom.saved}</span>}
-            {created && <span className="quiet small">{t.settings.googleClassroom.created}</span>}
             <Button icon="restore" loading={syncing} onClick={() => void sync()}>
               {t.settings.googleClassroom.syncNow}
             </Button>

@@ -498,7 +498,6 @@ export const api = {
 
   googleStart: () => get<{ url: string }>("/api/integrations/google/start"),
   googleStatus: () => get<GoogleStatus>("/api/integrations/google/status"),
-  googleCreateCourse: (googleCourseId: string) => post<Course>("/api/integrations/google/courses", { googleCourseId }),
   googleSaveMappings: (mappings: GoogleMappingDraft[]) => post<void>("/api/integrations/google/mappings", mappings),
   googleSync: () => post<void>("/api/integrations/google/sync"),
   googleDisconnect: () => del("/api/integrations/google"),

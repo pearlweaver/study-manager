@@ -945,6 +945,8 @@ export const en = {
     aiKey: "AI key",
     provider: "Service",
     aiKeyHint: "The key stays in this browser and goes only to the service, never to Study Manager.",
+    model: "Model",
+    modelHint: (fallback: string) => `Leave empty for ${fallback}.`,
     noKey: "Enter your API key first.",
     promptSummary: "Summarize the sources into a short overview.",
     promptQuestions: "Write 8 study questions with answers from the sources.",

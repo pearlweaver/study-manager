@@ -5,7 +5,7 @@ import { Button, Card, Notice, SectionHeader, Select, TextArea, TextField } from
 import type { NotebookMessageView } from "@study/shared";
 import { errorMessage, t } from "../i18n";
 import { api } from "../lib/api";
-import { CHAT_PROVIDERS, chatRequest, notebookContext, type ChatProvider } from "../lib/notebookChat";
+import { CHAT_PROVIDERS, chatRequest, notebookContext, replyText, type ChatProvider } from "../lib/notebookChat";
 import { useStored } from "../lib/stored";
 import { ConfirmDialog } from "./Dialog";
 
@@ -18,7 +18,13 @@ interface Props {
 
 export function NotebookChat({ notebookId, messages, sources, onChanged }: Props) {
   const [provider, setProvider] = useStored<ChatProvider>("notebook.provider", "groq");
-  const [key, setKey] = useStored("notebook.key", "");
+  // One key and model per service, so switching back and forth keeps them.
+  const [keys, setKeys] = useStored<Record<string, string>>("notebook.keys", {});
+  const [models, setModels] = useStored<Record<string, string>>("notebook.models", {});
+  const key = keys[provider] ?? "";
+  const setKey = (value: string) => setKeys((current) => ({ ...current, [provider]: value }));
+  const model = models[provider] ?? "";
+  const setModel = (value: string) => setModels((current) => ({ ...current, [provider]: value }));
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +44,7 @@ export function NotebookChat({ notebookId, messages, sources, onChanged }: Props
       const asked = await api.addNotebookMessage(notebookId, { role: "user", content: question });
       setInput("");
       const history = [...messages, asked].map((message) => ({ role: message.role, content: message.content }));
-      const { url, init } = chatRequest({ provider, key: key.trim(), context: notebookContext(sources), messages: history });
+      const { url, init } = chatRequest({ provider, key: key.trim(), model, context: notebookContext(sources), messages: history });
       const response = await fetch(url, init);
       if (!response.ok) {
         let detail = `HTTP ${response.status}`;
@@ -51,8 +57,8 @@ export function NotebookChat({ notebookId, messages, sources, onChanged }: Props
         throw new Error(detail);
       }
       const body = await response.json();
-      const answer = body?.choices?.[0]?.message?.content;
-      if (typeof answer !== "string" || !answer.trim()) throw new Error(t.notebooks.emptyAnswer);
+      const answer = replyText(provider, body);
+      if (!answer) throw new Error(t.notebooks.emptyAnswer);
       await api.addNotebookMessage(notebookId, { role: "assistant", content: answer });
       await onChanged();
     } catch (e) {
@@ -129,6 +135,7 @@ export function NotebookChat({ notebookId, messages, sources, onChanged }: Props
           ))}
         </Select>
         <TextField label={t.notebooks.aiKey} type="password" autoComplete="off" hint={t.notebooks.aiKeyHint} value={key} onChange={(e) => setKey(e.target.value)} />
+        <TextField label={t.notebooks.model} hint={t.notebooks.modelHint(CHAT_PROVIDERS[provider].model)} placeholder={CHAT_PROVIDERS[provider].model} value={model} onChange={(e) => setModel(e.target.value)} />
       </Card>
       {clearing && (
         <ConfirmDialog

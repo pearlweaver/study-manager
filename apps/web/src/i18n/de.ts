@@ -944,6 +944,8 @@ export const de: Messages = {
     aiKey: "KI-Schlüssel",
     provider: "Dienst",
     aiKeyHint: "Der Schlüssel bleibt in diesem Browser und geht nur an den Dienst, nie an den Study Manager.",
+    model: "Modell",
+    modelHint: (fallback: string) => `Leer lassen für ${fallback}.`,
     noKey: "Gib zuerst deinen API-Schlüssel ein.",
     promptSummary: "Fasse die Quellen zu einer kurzen Übersicht zusammen.",
     promptQuestions: "Schreibe 8 Lernfragen mit Antworten aus den Quellen.",

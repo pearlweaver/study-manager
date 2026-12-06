@@ -6,7 +6,7 @@ description: "All settings of the .env at a glance."
 
 # Configuration
 
-All settings are in the file `.env` next to the `docker-compose.yml`. A commented template is in the repository as [`.env.example`](https://github.com/erik1g/study-manager/blob/main/.env.example). After a change: `docker compose up -d` (the affected containers are recreated).
+All settings are in the file `.env` next to the `docker-compose.yml`. A commented template is in the repository as [`.env.example`](https://github.com/pearlweaver/study-manager/blob/main/.env.example). After a change: `docker compose up -d` (the affected containers are recreated).
 
 ## Addresses
 
@@ -116,4 +116,4 @@ The second command should print `"googleEnabled":true`. If it prints `false`, on
 | Variable | Default | Meaning |
 |---|---|---|
 | `STUDY_VERSION` | `latest` | Which version runs, e.g. `0.2.1`. **Recommended: a fixed version**, updated deliberately |
-| `STUDY_IMAGE_PREFIX` | `docker.io/erik1g` | Which registry the images come from (for your own builds or mirrors) |
+| `STUDY_IMAGE_PREFIX` | `docker.io/pearlweaver` | Which registry the images come from (for your own builds or mirrors) |

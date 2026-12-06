@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for your report! Please write in English. Please do **not** report security vulnerabilities here, but privately (see SECURITY.md).
+        Thank you for your report! Please write in English. Please do **not** report security vulnerabilities here. Report them privately via GitHub Security Advisories if enabled for this repository.
   - type: textarea
     id: what
     attributes:

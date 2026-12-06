@@ -5,10 +5,10 @@ import { themes } from "prism-react-renderer";
 const config: Config = {
   title: "Study Manager",
   tagline: "The self-hosted web app for students",
-  // Published on GitHub Pages: https://erik1g.github.io/study-manager/
-  url: "https://erik1g.github.io",
+  // Published on GitHub Pages: https://pearlweaver.github.io/study-manager/
+  url: "https://pearlweaver.github.io",
   baseUrl: "/study-manager/",
-  organizationName: "erik1g",
+  organizationName: "pearlweaver",
   projectName: "study-manager",
   trailingSlash: false,
   onBrokenLinks: "throw",
@@ -25,7 +25,7 @@ const config: Config = {
           routeBasePath: "/",
           sidebarPath: "./sidebars.ts",
           breadcrumbs: true,
-          editUrl: "https://github.com/erik1g/study-manager/edit/dev/apps/docs/",
+          editUrl: "https://github.com/pearlweaver/study-manager/edit/dev/apps/docs/",
         },
         blog: false,
         pages: false,
@@ -57,7 +57,7 @@ const config: Config = {
         { type: "docSidebar", sidebarId: "users", position: "left", label: "Users" },
         { type: "docSidebar", sidebarId: "admin", position: "left", label: "Admin" },
         { type: "docSidebar", sidebarId: "developers", position: "left", label: "Developers" },
-        { href: "https://github.com/erik1g/study-manager", label: "GitHub", position: "right" },
+        { href: "https://github.com/pearlweaver/study-manager", label: "GitHub", position: "right" },
       ],
     },
     footer: {

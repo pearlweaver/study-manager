@@ -4,7 +4,7 @@
 
 Study Manager is a self-hosted web app for students: courses with lecture notes, exercises and past exams, shared deadlines, private tasks with scheduling, timetable subscriptions, shared notes next to the script, lecture transcripts, flashcards and a search. On top of that there is an MCP server through which **your own Claude** can work with all of it. The app itself runs no AI: what Claude should do is listed in a work inbox, which Claude fetches through MCP.
 
-Free software under the [GPL-3.0](LICENSE). Made by students for students – and open to everyone who wants to contribute.
+Free software under the [GPL-3.0](LICENSE). Made by students for students.
 
 <p align="center">
   <picture>
@@ -33,30 +33,26 @@ You need a server with Docker, a domain and a reverse proxy that handles HTTPS (
 
 ```sh
 mkdir study-manager && cd study-manager
-curl -fsSL https://github.com/erik1g/study-manager/releases/latest/download/study-manager.tar.gz | tar xz --strip-components=1
+curl -fsSL https://github.com/pearlweaver/study-manager/releases/latest/download/study-manager.tar.gz | tar xz --strip-components=1
 docker run --rm -e ADMIN_EMAIL=you@example.org -e DOMAIN=study.example.org \
-  docker.io/erik1g/study-manager-server:$(cat VERSION) node /app/infra/scripts/setup.mjs --stdout > .env
+  docker.io/pearlweaver/study-manager-server:$(cat VERSION) node /app/infra/scripts/setup.mjs --stdout > .env
 docker compose up -d
 docker compose logs server   # on the first start, the link to set up the admin account is here
 ```
 
 You only download the small **operator package** (compose file, `update.sh`, database scripts) and the built images, **no source code**. Updates: `./update.sh 0.2.0`.
 
-The app then listens on `127.0.0.1:8080`; your reverse proxy forwards your domain there. The full guide (proxy examples, backups, updates, mail) is in the **[admin documentation](https://erik1g.github.io/study-manager/admin)**.
+The app then listens on `127.0.0.1:8080`; your reverse proxy forwards your domain there. The full guide (proxy examples, backups, updates, mail) is in the **[admin documentation](https://pearlweaver.github.io/study-manager/admin)**.
 
 ## Documentation
 
-**https://erik1g.github.io/study-manager/**
+**https://pearlweaver.github.io/study-manager/**
 
 | For whom | What |
 |---|---|
-| [Users](https://erik1g.github.io/study-manager/users) | Courses, deadlines, planning, notes, lecture mode, connecting Claude |
-| [Admins](https://erik1g.github.io/study-manager/admin) | Install, configure, backups, updates, security |
-| [Developers](https://erik1g.github.io/study-manager/developers) | Architecture, running locally, tests, contributing, releases, design system |
-
-## Contributing
-
-Study Manager should work for **as many students as possible** – and for that we need you. You can report bugs, improve the documentation, connect your university (Stud.IP, HISinOne, ILIAS …), translate a language or build a feature. Beginner-friendly tasks carry the label [`good first issue`](https://github.com/erik1g/study-manager/labels/good%20first%20issue). Read [CONTRIBUTING.md](.github/CONTRIBUTING.md) first. The project language is English.
+| [Users](https://pearlweaver.github.io/study-manager/users) | Courses, deadlines, planning, notes, lecture mode, connecting Claude |
+| [Admins](https://pearlweaver.github.io/study-manager/admin) | Install, configure, backups, updates, security |
+| [Developers](https://pearlweaver.github.io/study-manager/developers) | Architecture, running locally, tests, releases, design system |
 
 ## Structure
 
@@ -71,6 +67,10 @@ Study Manager should work for **as many students as possible** – and for that 
 | Containers, proxy, test data | `infra` |
 
 Sign-in, passkeys and OAuth for MCP clients come from [Supabase Auth](https://github.com/supabase/auth) (GoTrue) on a PostgreSQL database of its own; both run in your Docker Compose project, not at Supabase.
+
+## Credits
+
+Study Manager was originally created by [Erik Götz (erik1g)](https://github.com/erik1g) in the repository [erik1g/study-manager](https://github.com/erik1g/study-manager). This repository is a standalone continuation maintained by [pearlweaver](https://github.com/pearlweaver), with many changes on top of the original work. Thanks to Erik and everyone who contributed to the original project.
 
 ## License
 

@@ -2,7 +2,7 @@
 //   ADMIN_EMAIL=you@example.org DOMAIN=study.example.org node infra/scripts/setup.mjs
 // or without a clone, from the server image (prints the file instead of writing it):
 //   docker run --rm -e ADMIN_EMAIL=you@example.org -e DOMAIN=study.example.org \
-//     docker.io/erik1g/study-manager-server node /app/infra/scripts/setup.mjs --stdout > .env
+//     docker.io/pearlweaver/study-manager-server node /app/infra/scripts/setup.mjs --stdout > .env
 // An existing .env is never overwritten; secrets in it would be lost.
 // ENV_FILE, SITE_URL, DATA_DIR and DB_DIR write another one, e.g. the test
 // stack's .env.test with secrets of its own (see infra/test/stack.sh).

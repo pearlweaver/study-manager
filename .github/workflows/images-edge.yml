@@ -13,7 +13,7 @@ jobs:
   edge:
     name: Image ${{ matrix.image }}
     # Only in the main repository, which has the Docker Hub secrets.
-    if: github.repository == 'erik1g/study-manager'
+    if: github.repository == 'pearlweaver/study-manager'
     runs-on: ubuntu-latest
     # The Docker Hub secrets live in this environment, which may be used from dev only.
     environment: edge

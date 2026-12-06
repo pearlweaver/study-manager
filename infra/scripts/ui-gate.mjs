@@ -42,7 +42,7 @@ for (const file of walk(source)) {
 if (problems.length) {
   console.error(`UI-Prüfung: ${problems.length} Stelle(n) außerhalb der Bausteine\n`);
   for (const problem of problems) console.error(`  ${problem}`);
-  console.error("\nSiehe die Entwickler-Doku (Bausteine): https://erik1g.github.io/study-manager/");
+  console.error("\nSiehe die Entwickler-Doku (Bausteine): https://pearlweaver.github.io/study-manager/");
   process.exit(1);
 }
 console.log("UI-Prüfung: alles aus Bausteinen");

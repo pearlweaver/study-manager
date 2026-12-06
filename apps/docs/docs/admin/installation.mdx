@@ -12,7 +12,7 @@ You need **no source code**. Every release has a small package attached: the com
 
 ```sh
 mkdir study-manager && cd study-manager
-curl -fsSL https://github.com/erik1g/study-manager/releases/latest/download/study-manager.tar.gz | tar xz --strip-components=1
+curl -fsSL https://github.com/pearlweaver/study-manager/releases/latest/download/study-manager.tar.gz | tar xz --strip-components=1
 cat VERSION
 ```
 
@@ -26,7 +26,7 @@ The file `.env` holds the secrets of your installation. A script in the image cr
 docker run --rm \
   -e ADMIN_EMAIL=you@example.org \
   -e DOMAIN=study.example.org \
-  docker.io/erik1g/study-manager-server:$(cat VERSION) \
+  docker.io/pearlweaver/study-manager-server:$(cat VERSION) \
   node /app/infra/scripts/setup.mjs --stdout > .env
 chmod 600 .env
 ```

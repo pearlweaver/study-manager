@@ -119,7 +119,7 @@ services:
       retries: 10
 
   server:
-    image: ${STUDY_IMAGE_PREFIX:-docker.io/erik1g}/study-manager-server:${STUDY_VERSION:-latest}
+    image: ${STUDY_IMAGE_PREFIX:-docker.io/pearlweaver}/study-manager-server:${STUDY_VERSION:-latest}
     restart: unless-stopped
     depends_on:
       db:
@@ -141,7 +141,7 @@ services:
 
   # Caddy with the web app built in: the one address behind your reverse proxy.
   web:
-    image: ${STUDY_IMAGE_PREFIX:-docker.io/erik1g}/study-manager-web:${STUDY_VERSION:-latest}
+    image: ${STUDY_IMAGE_PREFIX:-docker.io/pearlweaver}/study-manager-web:${STUDY_VERSION:-latest}
     restart: unless-stopped
     depends_on:
       - server

@@ -27,8 +27,8 @@ Study Manager manages accounts, documents and notes. These recommendations keep 
 Every **release image** is signed with [cosign](https://docs.sigstore.dev/cosign/) when it is published and gets a provenance attestation from GitHub. That way you can check that an image really comes from this project's release workflow and that nobody swapped it afterwards:
 
 ```sh
-cosign verify docker.io/erik1g/study-manager-server:0.1.0 \
-  --certificate-identity-regexp 'https://github.com/erik1g/study-manager/\.github/workflows/release\.yml@.*' \
+cosign verify docker.io/pearlweaver/study-manager-server:0.1.0 \
+  --certificate-identity-regexp 'https://github.com/pearlweaver/study-manager/\.github/workflows/release\.yml@.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -38,7 +38,7 @@ You check **the operator package** with the checksum and GitHub's provenance att
 
 ```sh
 sha256sum -c study-manager.sha256 --ignore-missing
-gh attestation verify study-manager.tar.gz --repo erik1g/study-manager
+gh attestation verify study-manager.tar.gz --repo pearlweaver/study-manager
 ```
 
 The development builds (`edge`, `sha-…`) are **not signed**; use fixed versions in production.
@@ -51,4 +51,4 @@ The development builds (`edge`, `sha-…`) are **not signed**; use fixed version
 
 ## If something happens
 
-If you suspect a break-in: stop the containers, renew `JWT_SECRET`/`JWT_KEYS`/`APP_SECRET` and passwords, ask users to sign in again. You report a **vulnerability in the project** privately, see [SECURITY.md](https://github.com/erik1g/study-manager/blob/main/.github/SECURITY.md).
+If you suspect a break-in: stop the containers, renew `JWT_SECRET`/`JWT_KEYS`/`APP_SECRET` and passwords, ask users to sign in again. If you find a vulnerability in the project, report it privately to the maintainer (for example via GitHub Security Advisories if enabled).

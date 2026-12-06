@@ -35,7 +35,7 @@ In order, stopping at the first problem, it:
 
 Notes:
 
-- The server runs **database migrations on start**. Going back to an older version does **not** undo them. Read the [changelog](https://github.com/erik1g/study-manager/releases) before updating: a note **BREAKING CHANGE** means that you have to do something in your `.env`. If a release requires you to go back, restore the backup (see [Backups](/admin/backups)).
+- The server runs **database migrations on start**. Going back to an older version does **not** undo them. Read the [changelog](https://github.com/pearlweaver/study-manager/releases) before updating: a note **BREAKING CHANGE** means that you have to do something in your `.env`. If a release requires you to go back, restore the backup (see [Backups](/admin/backups)).
 - Before 1.0, minor versions (`0.1` → `0.2`) can also bring changes for operators. Do not update blindly; read the notes.
 - `./update.sh 0.2.0 --no-backup` skips the backup. Only use it if you made one yourself.
 - The package itself (the compose file and the script) rarely changes between versions. If the release notes say it changes, download the package of the new version and copy your `.env` into it.

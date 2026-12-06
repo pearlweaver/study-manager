@@ -85,8 +85,8 @@ Then click through in the browser at laptop and phone width. After the merge, th
 
 | Image | Content |
 |---|---|
-| `docker.io/erik1g/study-manager-server` | API, MCP server and jobs |
-| `docker.io/erik1g/study-manager-web` | Caddy with the built web app |
+| `docker.io/pearlweaver/study-manager-server` | API, MCP server and jobs |
+| `docker.io/pearlweaver/study-manager-web` | Caddy with the built web app |
 
 Tags per release: `X.Y.Z`, `X.Y`, `X` and `latest`. Every commit on `dev` additionally gives `edge` and `sha-<commit>`. These test images are **not signed** and never `latest`. Both images exist for `linux/amd64` and `linux/arm64` (for example for a Raspberry Pi).
 
@@ -124,7 +124,7 @@ Pull requests that a workflow opens with the normal `GITHUB_TOKEN` start no work
 2. **Repository access:** *Only select repositories* → only `study-manager`.
 3. **Permissions:** *Contents: Read and write* and *Pull requests: Read and write* (Metadata: Read comes by itself).
 4. **Expiration:** choose one and **put the date in your calendar**.
-5. Store it as a secret without the value appearing in a command: `pbpaste | gh secret set RELEASE_TOKEN --repo erik1g/study-manager` (Linux: `xclip -o -sel clip | …`).
+5. Store it as a secret without the value appearing in a command: `pbpaste | gh secret set RELEASE_TOKEN --repo pearlweaver/study-manager` (Linux: `xclip -o -sel clip | …`).
 
 **Renewing:** before it expires, create a new token the same way, overwrite the secret, delete the old token. If it expires, the job `release-please` fails with a sign-in error, and the release PR is no longer updated.
 

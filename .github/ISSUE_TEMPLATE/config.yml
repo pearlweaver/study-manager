@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/erik1g/study-manager/security/advisories/new
+    url: https://github.com/pearlweaver/study-manager/security/advisories/new
     about: Please not in public, but through GitHub's private reports.
   - name: Documentation
-    url: https://erik1g.github.io/study-manager/
+    url: https://pearlweaver.github.io/study-manager/
     about: Guides for users, admins and developers.

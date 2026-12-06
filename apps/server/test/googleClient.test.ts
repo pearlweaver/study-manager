@@ -128,15 +128,20 @@ it("rejects malformed successful JSON instead of treating it as an empty page", 
     .rejects.toMatchObject({ status: 502, code: "invalid_json_response" });
 });
 
-it("requires the expected list array before returning a page", async () => {
-  const fetchImpl = vi.fn(async (url: string | URL | Request) => String(url).includes("/courseWork")
-    ? jsonResponse({})
-    : jsonResponse({ courses: [] })) as unknown as typeof fetch;
+it("takes an omitted list array as an empty page, as Google sends it", async () => {
+  const fetchImpl = vi.fn(async () => jsonResponse({})) as unknown as typeof fetch;
   const client = googleClient("test-id", "test-secret", fetchImpl);
 
   await expect(client.listCourses("token")).resolves.toEqual([]);
-  await expect(client.listCoursework("token", "course-1"))
-    .rejects.toMatchObject({ status: 502, code: "invalid_json_response", message: expect.stringContaining("courseWork") });
+  await expect(client.listCoursework("token", "course-1")).resolves.toEqual([]);
+});
+
+it("rejects a list that is present but not an array", async () => {
+  const fetchImpl = vi.fn(async () => jsonResponse({ courses: "nope" })) as unknown as typeof fetch;
+  const client = googleClient("test-id", "test-secret", fetchImpl);
+
+  await expect(client.listCourses("token"))
+    .rejects.toMatchObject({ status: 502, code: "invalid_json_response", message: expect.stringContaining("courses") });
 });
 
 it("accepts an empty revoke body but not an empty list response", async () => {

@@ -161,10 +161,11 @@ export function googleClient(
       if (pageToken) query.set("pageToken", pageToken);
       const data = await getJson(`${CLASSROOM_ENDPOINT}${path}?${query}`, accessToken);
       const page = data[listKey];
-      if (!Array.isArray(page)) {
-        throw badJson(`Google API response is missing the ${listKey} array`);
+      // Google omits the array entirely when the list is empty.
+      if (page !== undefined) {
+        if (!Array.isArray(page)) throw badJson(`Google API response has a ${listKey} that is not an array`);
+        for (const item of page) items.push(item as T);
       }
-      items.push(...page as T[]);
       pageToken = typeof data.nextPageToken === "string" && data.nextPageToken
         ? data.nextPageToken
         : undefined;

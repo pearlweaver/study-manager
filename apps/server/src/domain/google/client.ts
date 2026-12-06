@@ -28,7 +28,8 @@ export interface GoogleCoursework {
   title: string;
   description?: string;
   dueDate?: { year: number; month: number; day: number };
-  dueTime?: { hours: number; minutes: number };
+  /** Google leaves out zero values, so either part can be missing (means 0). */
+  dueTime?: { hours?: number; minutes?: number };
   alternateLink?: string;
   updateTime?: string;
   state?: string;

@@ -37,6 +37,14 @@ it("converts a timed due date from the course timezone to a UTC instant", () => 
   expect(deadlineDraftSchema.safeParse(draft).success).toBe(true);
 });
 
+it("fills in omitted zero parts of the due time, as Google leaves them out", () => {
+  const at23 = courseworkDeadline({ ...work, dueTime: { hours: 23 } }, course, mapped);
+  const atHalfPastMidnight = courseworkDeadline({ ...work, dueTime: { minutes: 30 } }, course, mapped);
+
+  expect(at23!.startsAt).toBe("2026-12-02T04:00:00.000Z");
+  expect(atHalfPastMidnight!.startsAt).toBe("2026-12-01T05:30:00.000Z");
+});
+
 it("keeps Google's literal date for all-day coursework in another timezone", () => {
   const draft = courseworkDeadline({ ...work, dueTime: undefined }, { ...course, timeZone: "Asia/Tokyo" }, mapped);
 

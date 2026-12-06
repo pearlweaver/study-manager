@@ -63,7 +63,8 @@ export function courseworkDeadline(
     };
   }
 
-  const wall = new Date(Date.UTC(year, month - 1, day, item.dueTime.hours, item.dueTime.minutes));
+  const wall = new Date(Date.UTC(year, month - 1, day, item.dueTime.hours ?? 0, item.dueTime.minutes ?? 0));
+  if (Number.isNaN(wall.getTime())) throw new Error(`Invalid Classroom due date for coursework ${item.id}`);
   return {
     courseId: mapping.courseId,
     title,

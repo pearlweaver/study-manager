@@ -49,7 +49,9 @@ export function courseworkDeadline(
     ? item.title.trim()
     : `${course.name.trim()}: ${item.title.trim()}`
   ).slice(0, TITLE_MAX);
-  const notes = item.alternateLink?.trim() || null;
+  // The assignment link stays on the Google coursework row; the deadline
+  // itself shows no URL.
+  const notes = null;
   const { year, month, day } = item.dueDate;
 
   if (!item.dueTime) {

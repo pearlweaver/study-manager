@@ -374,9 +374,8 @@ it("keeps an imported deadline when its coursework no longer validates", async (
   const [before] = await imported(userId);
   await w.services.planning.setDeadlineDone(userId, before!.id, true);
 
-  const oversizedLink = work("g-invalid", "w-1", "Exercise 1");
-  oversizedLink.alternateLink = `https://classroom.example.test/x/${"x".repeat(2100)}`;
-  workByCourse.set("g-invalid", [oversizedLink]);
+  const blankTitle = work("g-invalid", "w-1", "   ");
+  workByCourse.set("g-invalid", [blankTitle]);
   expect(await w.services.googleClassroom.sync(userId)).toEqual({ imported: 0, removed: 0 });
 
   expect((await imported(userId))[0]).toMatchObject({ id: before!.id, deletedAt: null });

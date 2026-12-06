@@ -33,7 +33,7 @@ it("converts a timed due date from the course timezone to a UTC instant", () => 
   expect(draft!.date).toBeNull();
   expect(draft!.courseId).toBe(courseId);
   expect(draft!.title).toBe("Homework 3");
-  expect(draft!.notes).toBe(link);
+  expect(draft!.notes).toBeNull();
   expect(deadlineDraftSchema.safeParse(draft).success).toBe(true);
 });
 
@@ -63,14 +63,14 @@ it("returns null when the course is not imported", () => {
   expect(courseworkDeadline(work, course, { courseId, import: false })).toBeNull();
 });
 
-it("marks private coursework with the Google course name and keeps the link", () => {
+it("marks private coursework with the Google course name", () => {
   const draft = courseworkDeadline(work, course, { courseId: null, import: true });
 
   expect(draft).not.toBeNull();
   expect(draft!.courseId).toBeNull();
   expect(draft!.title).toMatch(/^Signals and Systems/);
   expect(draft!.title).toContain("Homework 3");
-  expect(draft!.notes).toContain(link);
+  expect(draft!.notes).toBeNull();
 });
 
 it("caps a long private title at the schema limit", () => {

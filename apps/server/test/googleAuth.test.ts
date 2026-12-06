@@ -197,6 +197,22 @@ it("asks for consent again when the connection needs reconnecting", async () => 
   expect(client.authorizeUrl).toHaveBeenLastCalledWith(expect.any(String), redirectUri, true);
 });
 
+it("creates the course when the mapping choice says so", async () => {
+  const userId = await w.user("Nora");
+  await app.inject({
+    method: "POST",
+    url: "/api/integrations/google/mappings",
+    headers: headers(userId),
+    payload: [{ googleCourseId: "g-1", courseId: null, import: true, create: true }],
+  });
+  const [row] = await w.db.select().from(googleCourseMappings).where(
+    and(eq(googleCourseMappings.userId, userId), eq(googleCourseMappings.googleCourseId, "g-1")),
+  );
+  expect(row!.courseId).toBeTruthy();
+  const course = await w.services.courses.get(userId, row!.courseId!);
+  expect(course.role).toBe("owner");
+});
+
 it("saves mappings only to courses the user may edit", async () => {
   const userId = await w.user("Lena");
   const other = await w.user("Ola");

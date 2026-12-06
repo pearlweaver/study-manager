@@ -8,6 +8,8 @@ const mappingSchema = z.object({
   googleCourseId: z.string().min(1),
   courseId: z.string().uuid().nullable(),
   import: z.boolean(),
+  /** Make a new course for it instead of using `courseId`. */
+  create: z.boolean().optional(),
 });
 
 export const googleRoutes =

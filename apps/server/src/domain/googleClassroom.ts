@@ -21,9 +21,9 @@ import type { coursesOf } from "./courses.ts";
 import type { filesOf } from "./files.ts";
 import { invalid, notFound } from "./errors.ts";
 import { suggestCourse } from "./feeds.ts";
-import type { GoogleClient, GoogleCourse, GoogleCoursework } from "./google/client.ts";
+import type { GoogleClient, GoogleCoursework } from "./google/client.ts";
 import { GoogleApiError } from "./google/client.ts";
-import { courseworkDeadline, materialDocument, materialLinks } from "./googleCoursework.ts";
+import { courseworkDeadline, materialFileName } from "./googleCoursework.ts";
 import { decryptToken, encryptToken } from "./google/tokens.ts";
 
 const STATE_MINUTES = 10;
@@ -102,42 +102,43 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
   }
 
   /**
-   * The attachments of imported courses go into the mapped course as small
-   * Markdown documents with their links (Drive files themselves need Drive
-   * scopes, which the connection does not have). Only where the user may
-   * upload; a document already there by name is not added again.
+   * The files attached to coursework are downloaded and added to the mapped
+   * course as documents. Only where the user may upload; a document already
+   * there by name is not added again.
    */
   async function importMaterials(
     userId: string,
+    accessToken: string,
     mappings: (typeof googleCourseMappings.$inferSelect)[],
     itemsByCourse: Map<string, GoogleCoursework[]>,
-    courseById: Map<string, GoogleCourse>,
   ): Promise<void> {
     for (const mapping of mappings) {
       if (!mapping.import || !mapping.courseId) continue;
       const role = await roleIn(db, userId, mapping.courseId);
       if (role !== "editor" && role !== "owner") continue;
-      const courseName = courseById.get(mapping.googleCourseId)?.name ?? mapping.googleCourseName;
       const taken = new Set(
         (await db.select({ name: files.name }).from(files)
           .where(and(eq(files.courseId, mapping.courseId), isNull(files.deletedAt))))
           .map((row) => row.name),
       );
       for (const item of itemsByCourse.get(mapping.googleCourseId) ?? []) {
-        for (const material of materialLinks(item)) {
-          const document = materialDocument(item, courseName, material);
-          if (taken.has(document.name)) continue;
+        for (const material of item.materials ?? []) {
+          const drive = material.driveFile;
+          if (!drive?.id) continue;
+          const file = await options.client.downloadFile(accessToken, drive.id);
+          const name = materialFileName(drive.title || file.name, file.mime);
+          if (taken.has(name)) continue;
           const tempPath = join(options.filesDir, `.upload-${randomUUID()}`);
-          await writeFile(tempPath, document.content, "utf8");
+          await writeFile(tempPath, file.bytes);
           try {
             await options.fileService.upload(userId, mapping.courseId, "sonstiges", {
               tempPath,
-              name: document.name,
-              size: Buffer.byteLength(document.content),
-              mime: "text/markdown",
-              sha256: createHash("sha256").update(document.content).digest("hex"),
+              name,
+              size: file.bytes.byteLength,
+              mime: file.mime,
+              sha256: createHash("sha256").update(file.bytes).digest("hex"),
             });
-            taken.add(document.name);
+            taken.add(name);
           } catch (failure) {
             await rm(tempPath, { force: true });
             throw failure;
@@ -297,7 +298,7 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
       // Materials are files, not part of the deadline transaction: a failure
       // here is recorded but does not undo the imported deadlines.
       try {
-        await importMaterials(userId, mappings, itemsByCourse, courseById);
+        await importMaterials(userId, accessToken, mappings, itemsByCourse);
       } catch (failure) {
         await db.update(googleConnections).set({ error: errorMessage(failure), updatedAt: new Date() })
           .where(eq(googleConnections.userId, userId));

@@ -35,6 +35,7 @@ const client: GoogleClient = {
   revoke: vi.fn(async (token: string) => {
     revoked.push(token);
   }),
+  downloadFile: async () => ({ name: "Material", mime: "application/pdf", bytes: new Uint8Array([37, 80, 68, 70]) }),
 };
 
 let w: Awaited<ReturnType<typeof world>>;

@@ -6,11 +6,15 @@ const CLASSROOM_ENDPOINT = "https://classroom.googleapis.com/v1";
 const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
 // The read-only coursework scope is not registrable in some Google Cloud
 // projects; the broader one is the only student scope offered there. The
-// client still issues read-only requests only.
+// client still issues read-only requests only. Drive is needed to download
+// the files attached to coursework.
 const SCOPES = [
   "https://www.googleapis.com/auth/classroom.courses.readonly",
   "https://www.googleapis.com/auth/classroom.coursework.me",
+  "https://www.googleapis.com/auth/drive.readonly",
 ];
+const DRIVE_ENDPOINT = "https://www.googleapis.com/drive/v3/files";
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 // Same ceiling as the other server fetch limit (fetchPublicText); Classroom
 // pages are far smaller, so a bigger reply is a bug or an abuse attempt.
@@ -44,6 +48,13 @@ export interface GoogleMaterial {
   form?: { formUrl?: string; title?: string; responseUrl?: string };
 }
 
+/** A downloaded attachment; Google-native documents arrive exported as PDF. */
+export interface GoogleFile {
+  name: string;
+  mime: string;
+  bytes: Uint8Array;
+}
+
 export interface GoogleTokens {
   accessToken: string;
   refreshToken?: string;
@@ -58,6 +69,7 @@ export interface GoogleClient {
   listCourses(accessToken: string): Promise<GoogleCourse[]>;
   listCoursework(accessToken: string, courseId: string): Promise<GoogleCoursework[]>;
   revoke(accessToken: string): Promise<void>;
+  downloadFile(accessToken: string, fileId: string): Promise<GoogleFile>;
 }
 
 /** `code` is the Google error (`invalid_grant`) or, failing that, a status name. */
@@ -236,6 +248,52 @@ export function googleClient(
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ token: accessToken }).toString(),
       }, true);
+    },
+
+    async downloadFile(accessToken, fileId) {
+      const id = encodeURIComponent(fileId);
+      const meta = await getJson(`${DRIVE_ENDPOINT}/${id}?fields=name%2CmimeType&supportsAllDrives=true`, accessToken);
+      const name = typeof meta.name === "string" ? meta.name : "file";
+      const mime = typeof meta.mimeType === "string" ? meta.mimeType : "application/octet-stream";
+      // Google-native documents (Docs, Sheets, Slides) have no media to download.
+      const exported = mime.startsWith("application/vnd.google-apps.");
+      const url = exported
+        ? `${DRIVE_ENDPOINT}/${id}/export?mimeType=${encodeURIComponent("application/pdf")}`
+        : `${DRIVE_ENDPOINT}/${id}?alt=media&supportsAllDrives=true`;
+      const response = await fetchImpl(url, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        const body = await readJson(response, "error");
+        const error = body.error;
+        const detail = typeof error === "object" && error !== null ? (error as Json) : {};
+        const code = typeof error === "string" ? error : String(detail.status ?? detail.code ?? "http_error");
+        throw new GoogleApiError(response.status, code, typeof detail.message === "string" ? detail.message : `Drive request failed with status ${response.status}`);
+      }
+      const reader = response.body?.getReader();
+      const parts: Uint8Array[] = [];
+      let size = 0;
+      if (reader) {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > MAX_FILE_BYTES) {
+            await reader.cancel();
+            throw new GoogleApiError(413, "file_too_large", `Drive file exceeds ${MAX_FILE_BYTES} bytes`);
+          }
+          parts.push(value);
+        }
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const part of parts) {
+        bytes.set(part, offset);
+        offset += part.byteLength;
+      }
+      return { name, mime: exported ? "application/pdf" : mime, bytes };
     },
   };
 }

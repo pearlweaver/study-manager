@@ -16,6 +16,7 @@ const client: GoogleClient = {
   listCourses: async () => [{ id: "g-1", name: "Analysis 1", timeZone: "Europe/Berlin" }],
   listCoursework: async () => [],
   revoke: async () => {},
+  downloadFile: async () => ({ name: "Material", mime: "application/pdf", bytes: new Uint8Array([37, 80, 68, 70]) }),
 };
 
 const options = { googleClient: client, googleClientId: "test-client-id", googleClientSecret: "test-client-secret", appSecret };

@@ -4,6 +4,7 @@ import { googleClient } from "../src/domain/google/client.ts";
 const redirectUri = "https://study.test/api/integrations/google/callback";
 const coursesScope = "https://www.googleapis.com/auth/classroom.courses.readonly";
 const courseworkScope = "https://www.googleapis.com/auth/classroom.coursework.me";
+const driveScope = "https://www.googleapis.com/auth/drive.readonly";
 
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -19,7 +20,7 @@ it("builds an authorization URL with offline access and exactly the Classroom sc
   expect(url).toContain(encodeURIComponent(coursesScope));
   expect(url).toContain(encodeURIComponent(courseworkScope));
   // Exact list: the broader coursework scope is a prefix of the read-only one.
-  expect(new URL(url).searchParams.get("scope")?.split(" ")).toEqual([coursesScope, courseworkScope]);
+  expect(new URL(url).searchParams.get("scope")?.split(" ")).toEqual([coursesScope, courseworkScope, driveScope]);
   expect(url).not.toContain("prompt=");
   expect(client.authorizeUrl("state-1", redirectUri, true)).toContain("prompt=consent");
 });
@@ -151,4 +152,30 @@ it("accepts an empty revoke body but not an empty list response", async () => {
   await expect(client.revoke("token")).resolves.toBeUndefined();
   await expect(client.listCourses("token"))
     .rejects.toMatchObject({ status: 502, code: "invalid_json_response" });
+});
+
+it("downloads Drive attachments and exports Google documents as PDF", async () => {
+  const urls: string[] = [];
+  let mimeType = "application/vnd.google-apps.document";
+  const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+    const text = String(url);
+    urls.push(text);
+    if (text.includes("fields=")) return jsonResponse({ name: "Skript Kapitel 1", mimeType });
+    if (text.includes("/export")) return new Response(new Uint8Array([37, 80, 68, 70]), { status: 200, headers: { "Content-Type": "application/pdf" } });
+    return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "application/pdf" } });
+  }) as unknown as typeof fetch;
+  const client = googleClient("test-id", "test-secret", fetchImpl);
+
+  const exported = await client.downloadFile("token", "file-1");
+  expect(exported.name).toBe("Skript Kapitel 1");
+  expect(exported.mime).toBe("application/pdf");
+  expect([...exported.bytes]).toEqual([37, 80, 68, 70]);
+  expect(urls[1]).toContain("/files/file-1/export?mimeType=application%2Fpdf");
+
+  mimeType = "application/pdf";
+  urls.length = 0;
+  const binary = await client.downloadFile("token", "file-2");
+  expect([...binary.bytes]).toEqual([1, 2, 3]);
+  expect(urls[1]).toContain("/files/file-2?alt=media");
+  expect(urls[1]).toContain("supportsAllDrives=true");
 });

@@ -82,7 +82,7 @@ refresh token expires). No other Google data is wanted.
   `apps/server/src/config.ts`, plus `.env.example`, compose env lists and the
   admin config docs. If either is missing the feature is disabled.
 - Redirect URI is derived, not configured: `${SITE_URL}/api/integrations/google/callback`.
-- Scopes: `classroom.courses.readonly`, `classroom.coursework.me` (the read-only coursework scope was not registrable in the operator's project). No
+- Scopes: `classroom.courses.readonly`, `classroom.coursework.me` (the read-only coursework scope was not registrable in the operator's project) and `drive.readonly` (for the files attached to coursework). No
   identity/email scopes — the connection belongs to the signed-in Study Manager
   user, and we avoid verifying an ID token.
 - OAuth `state` is a random token; only its hash is stored, in a new

@@ -56,6 +56,7 @@ const client: GoogleClient = {
     return workByCourse.get(courseId) ?? [];
   }),
   revoke: vi.fn(async () => {}),
+  downloadFile: vi.fn(async () => ({ name: "Skript Kapitel 1", mime: "application/pdf", bytes: new Uint8Array([37, 80, 68, 70]) })),
 };
 
 let w: Awaited<ReturnType<typeof world>>;
@@ -469,13 +470,13 @@ it("keeps a deliberately skipped course skipped", async () => {
   expect(mapping!.import).toBe(false);
 });
 
-it("imports coursework materials as documents with their links, once", async () => {
+it("imports the files attached to coursework into the course, once", async () => {
   const userId = await connect("MiraMaterial");
   courses = [{ id: "g-material", name: "Materials Course", timeZone: "Europe/Berlin" }];
   workByCourse.set("g-material", [{
     ...work("g-material", "m-1", "Reading", 1),
     materials: [
-      { driveFile: { title: "Skript Kapitel 1", alternateLink: "https://drive.example.test/file/1" } },
+      { driveFile: { id: "drive-1", title: "Skript Kapitel 1", alternateLink: "https://drive.example.test/file/1" } },
       { link: { title: "Artikel", url: "https://example.org/article" } },
     ],
   }]);
@@ -483,11 +484,11 @@ it("imports coursework materials as documents with their links, once", async () 
 
   const course = (await w.services.courses.list(userId)).find((c) => c.title === "Materials Course")!;
   const documents = (await w.services.files.list(userId, course.id)).filter((file) => file.folder === "sonstiges");
-  expect(documents).toHaveLength(2);
-  expect(documents.map((file) => file.name).sort()).toEqual(["[Classroom] Reading · Artikel.md", "[Classroom] Reading · Skript Kapitel 1.md"]);
+  expect(documents).toHaveLength(1);
+  expect(documents[0]).toMatchObject({ name: "Skript Kapitel 1.pdf", mime: "application/pdf" });
 
   await w.services.googleClassroom.sync(userId);
-  expect((await w.services.files.list(userId, course.id)).filter((file) => file.folder === "sonstiges")).toHaveLength(2);
+  expect((await w.services.files.list(userId, course.id)).filter((file) => file.folder === "sonstiges")).toHaveLength(1);
 });
 
 it("creates a course from a mapping choice and merges a same-named one", async () => {

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { deadlineDraftSchema } from "@study/shared";
 import type { GoogleCourse, GoogleCoursework } from "../src/domain/google/client.ts";
-import { courseworkDeadline } from "../src/domain/googleCoursework.ts";
+import { courseworkDeadline, materialFileName } from "../src/domain/googleCoursework.ts";
 
 const course: GoogleCourse = {
   id: "google-course-1",
@@ -82,4 +82,11 @@ it("caps a long private title at the schema limit", () => {
   expect(draft!.title).toHaveLength(300);
   expect(draft!.title).toMatch(/^Signals and Systems/);
   expect(deadlineDraftSchema.safeParse(draft).success).toBe(true);
+});
+
+it("names an imported material after its title and type", () => {
+  expect(materialFileName("Skript Kapitel 1", "application/pdf")).toBe("Skript Kapitel 1.pdf");
+  expect(materialFileName("Blatt/1", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe("Blatt-1.docx");
+  expect(materialFileName("x".repeat(300), "application/pdf")).toHaveLength(140);
+  expect(materialFileName("x".repeat(300), "application/pdf").endsWith(".pdf")).toBe(true);
 });

@@ -33,6 +33,8 @@ async function connected() {
 it("creates a course from a Google course, maps it and rejects repeats", async () => {
   const { w, app, first } = await connected();
   try {
+    // The sync already made a course; set it private to try the explicit create.
+    await w.services.googleClassroom.saveMappings(first, [{ googleCourseId: "g-1", courseId: null, import: true }]);
     const created = await app.inject({ method: "POST", url: "/api/integrations/google/courses", headers: headers(first), payload: { googleCourseId: "g-1" } });
     expect(created.statusCode).toBe(200);
     const course = created.json<{ id: string; title: string; role: string; semester: string }>();

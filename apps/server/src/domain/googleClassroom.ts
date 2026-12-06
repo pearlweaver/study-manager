@@ -1,6 +1,8 @@
 // The Google Classroom connection: OAuth lifecycle, mapping choices, sync and
 // disconnect. Imported deadlines are ordinary deadline rows with a source tag.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { deadlineDraftSchema, semesterOf, type DeadlineDraft, type GoogleMappingDraft, type GoogleStatus } from "@study/shared";
 import type { Db } from "../db/client.ts";
@@ -8,18 +10,20 @@ import {
   courses,
   courseMembers,
   deadlines,
+  files,
   googleConnections,
   googleCourseMappings,
   googleCoursework,
   googleOauthStates,
 } from "../db/schema.ts";
-import { requireRole } from "./access.ts";
+import { requireRole, roleIn } from "./access.ts";
 import type { coursesOf } from "./courses.ts";
+import type { filesOf } from "./files.ts";
 import { invalid, notFound } from "./errors.ts";
 import { suggestCourse } from "./feeds.ts";
-import type { GoogleClient, GoogleCoursework } from "./google/client.ts";
+import type { GoogleClient, GoogleCourse, GoogleCoursework } from "./google/client.ts";
 import { GoogleApiError } from "./google/client.ts";
-import { courseworkDeadline } from "./googleCoursework.ts";
+import { courseworkDeadline, materialDocument, materialLinks } from "./googleCoursework.ts";
 import { decryptToken, encryptToken } from "./google/tokens.ts";
 
 const STATE_MINUTES = 10;
@@ -35,6 +39,9 @@ export interface GoogleClassroomOptions {
   appSecret: string;
   /** Creating a Study Manager course from a Google one goes through it. */
   courseService: ReturnType<typeof coursesOf>;
+  /** Materials are imported as documents through it. */
+  fileService: ReturnType<typeof filesOf>;
+  filesDir: string;
 }
 
 /** What one sync did; `imported` counts the deadlines active afterwards. */
@@ -94,6 +101,52 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
     });
   }
 
+  /**
+   * The attachments of imported courses go into the mapped course as small
+   * Markdown documents with their links (Drive files themselves need Drive
+   * scopes, which the connection does not have). Only where the user may
+   * upload; a document already there by name is not added again.
+   */
+  async function importMaterials(
+    userId: string,
+    mappings: (typeof googleCourseMappings.$inferSelect)[],
+    itemsByCourse: Map<string, GoogleCoursework[]>,
+    courseById: Map<string, GoogleCourse>,
+  ): Promise<void> {
+    for (const mapping of mappings) {
+      if (!mapping.import || !mapping.courseId) continue;
+      const role = await roleIn(db, userId, mapping.courseId);
+      if (role !== "editor" && role !== "owner") continue;
+      const courseName = courseById.get(mapping.googleCourseId)?.name ?? mapping.googleCourseName;
+      const taken = new Set(
+        (await db.select({ name: files.name }).from(files)
+          .where(and(eq(files.courseId, mapping.courseId), isNull(files.deletedAt))))
+          .map((row) => row.name),
+      );
+      for (const item of itemsByCourse.get(mapping.googleCourseId) ?? []) {
+        for (const material of materialLinks(item)) {
+          const document = materialDocument(item, courseName, material);
+          if (taken.has(document.name)) continue;
+          const tempPath = join(options.filesDir, `.upload-${randomUUID()}`);
+          await writeFile(tempPath, document.content, "utf8");
+          try {
+            await options.fileService.upload(userId, mapping.courseId, "sonstiges", {
+              tempPath,
+              name: document.name,
+              size: Buffer.byteLength(document.content),
+              mime: "text/markdown",
+              sha256: createHash("sha256").update(document.content).digest("hex"),
+            });
+            taken.add(document.name);
+          } catch (failure) {
+            await rm(tempPath, { force: true });
+            throw failure;
+          }
+        }
+      }
+    }
+  }
+
   async function sync(userId: string): Promise<GoogleSyncCounts> {
     const connection = await connectionOf(userId);
     if (!connection || connection.status !== "active") return { imported: 0, removed: 0 };
@@ -119,11 +172,21 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
           eq(googleCourseMappings.userId, userId),
           eq(googleCourseMappings.googleCourseId, course.id),
         ));
+        // A new Google course gets its Study Manager course at once: an
+        // exactly named one is merged into, otherwise a new one is made.
+        // Existing mappings keep whatever the user chose (course, private, skip).
+        let courseId = existing?.courseId ?? null;
+        if (!existing) {
+          const name = (course.name.trim() || `Google course ${course.id}`).slice(0, 200);
+          const match = availableCourses.find((candidate) => candidate.title.trim().toLowerCase() === name.toLowerCase());
+          courseId = match?.id ?? (await options.courseService.create(userId, { title: name, semester: semesterOf() })).id;
+          availableCourses.push({ id: courseId, title: name });
+        }
         await db.insert(googleCourseMappings).values({
           userId,
           googleCourseId: course.id,
           googleCourseName: course.name,
-          courseId: existing?.courseId ?? suggestCourse(course.name, availableCourses),
+          courseId,
           import: existing?.import ?? true,
         }).onConflictDoUpdate({
           target: [googleCourseMappings.userId, googleCourseMappings.googleCourseId],
@@ -134,10 +197,12 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
       const mappings = await db.select().from(googleCourseMappings).where(eq(googleCourseMappings.userId, userId));
       const courseById = new Map(googleCourses.map((course) => [course.id, course]));
       const planned = new Map<string, { googleCourseId: string; item: GoogleCoursework; draft: DeadlineDraft }>();
+      const itemsByCourse = new Map<string, GoogleCoursework[]>();
       for (const mapping of mappings) {
         const course = courseById.get(mapping.googleCourseId);
         if (!mapping.import || !course) continue;
         const items = await options.client.listCoursework(accessToken, mapping.googleCourseId);
+        itemsByCourse.set(mapping.googleCourseId, items);
         for (const item of items) {
           const draft = courseworkDeadline(item, course, mapping);
           if (!draft) continue;
@@ -159,7 +224,7 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
       // Read the API completely before writing: a later Google failure must
       // not leave half the deadlines soft-deleted.
       const now = new Date();
-      return await db.transaction(async (tx) => {
+      const counts = await db.transaction(async (tx) => {
         // Two syncs for one user may overlap (manual button plus the hourly
         // job). Serialize them and read the links only after taking the lock,
         // so the loser sees the winner's row instead of inserting a duplicate.
@@ -229,6 +294,15 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
           .where(eq(googleConnections.userId, userId));
         return { imported, removed };
       });
+      // Materials are files, not part of the deadline transaction: a failure
+      // here is recorded but does not undo the imported deadlines.
+      try {
+        await importMaterials(userId, mappings, itemsByCourse, courseById);
+      } catch (failure) {
+        await db.update(googleConnections).set({ error: errorMessage(failure), updatedAt: new Date() })
+          .where(eq(googleConnections.userId, userId));
+      }
+      return counts;
     } catch (failure) {
       await db.update(googleConnections).set({ error: errorMessage(failure), updatedAt: new Date() })
         .where(eq(googleConnections.userId, userId));
@@ -364,15 +438,21 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
           eq(googleCourseMappings.userId, userId),
           eq(googleCourseMappings.googleCourseId, draft.googleCourseId),
         ));
+        let courseId = draft.courseId;
+        if (draft.create) {
+          const name = (existing?.googleCourseName ?? draft.googleCourseId).trim().slice(0, 200);
+          const match = (await userCourses(userId)).find((course) => course.title.trim().toLowerCase() === name.toLowerCase());
+          courseId = match?.id ?? (await options.courseService.create(userId, { title: name, semester: semesterOf() })).id;
+        }
         await db.insert(googleCourseMappings).values({
           userId,
           googleCourseId: draft.googleCourseId,
           googleCourseName: existing?.googleCourseName ?? draft.googleCourseId,
-          courseId: draft.courseId,
+          courseId,
           import: draft.import,
         }).onConflictDoUpdate({
           target: [googleCourseMappings.userId, googleCourseMappings.googleCourseId],
-          set: { courseId: draft.courseId, import: draft.import },
+          set: { courseId, import: draft.import },
         });
       }
     },

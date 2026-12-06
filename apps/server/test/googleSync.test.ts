@@ -115,10 +115,9 @@ it("imports two courses whose coursework ids both are \"1\"", async () => {
   const rows = await imported(userId);
   expect(rows).toHaveLength(2);
   expect(new Set(rows.map((row) => row.id)).size).toBe(2);
-  expect(rows.map((row) => row.title)).toEqual([
-    "Control Systems: Problem set B",
-    "Signal Theory: Problem set A",
-  ]);
+  // Both Google courses now have their own Study Manager course, so the
+  // titles no longer carry the Google course name (that is only for private).
+  expect(rows.map((row) => row.title)).toEqual(["Problem set A", "Problem set B"]);
   expect((await links(userId)).map((link) => [link.googleCourseId, link.courseworkId]).sort()).toEqual([
     ["g-control", "1"],
     ["g-signals", "1"],
@@ -432,4 +431,75 @@ it("refreshes a near-expiry token only once when two syncs race", async () => {
   expect(connection!.error).toBeNull();
   expect(decryptToken(connection!.refreshToken, appSecret)).toBe("refresh-rotated");
   expect(await imported(userId)).toHaveLength(1);
+});
+
+it("creates a Study Manager course for a new Classroom course and maps it", async () => {
+  const userId = await connect("MiraAuto");
+  courses = [{ id: "g-auto", name: "Numerical Methods", timeZone: "Europe/Berlin" }];
+  await w.services.googleClassroom.sync(userId);
+
+  const created = (await w.services.courses.list(userId)).filter((course) => course.title === "Numerical Methods");
+  expect(created).toHaveLength(1);
+  expect(created[0]!.role).toBe("owner");
+  const [mapping] = await w.db.select().from(googleCourseMappings).where(eq(googleCourseMappings.userId, userId));
+  expect(mapping!.courseId).toBe(created[0]!.id);
+});
+
+it("merges into an exactly named existing course instead of creating a second one", async () => {
+  const userId = await connect("MiraMerge");
+  const existing = await w.services.courses.create(userId, { title: "Numerical Methods", semester: "WiSe26-27" });
+  courses = [{ id: "g-merge", name: "numerical methods", timeZone: "Europe/Berlin" }];
+  await w.services.googleClassroom.sync(userId);
+
+  expect((await w.services.courses.list(userId)).filter((course) => course.title.toLowerCase() === "numerical methods")).toHaveLength(1);
+  const [mapping] = await w.db.select().from(googleCourseMappings).where(eq(googleCourseMappings.userId, userId));
+  expect(mapping!.courseId).toBe(existing.id);
+});
+
+it("keeps a deliberately skipped course skipped", async () => {
+  const userId = await connect("MiraSkip");
+  courses = [{ id: "g-skip", name: "Optimisation", timeZone: "Europe/Berlin" }];
+  await w.services.googleClassroom.sync(userId);
+  const before = (await w.services.courses.list(userId)).length;
+  await w.services.googleClassroom.saveMappings(userId, [{ googleCourseId: "g-skip", courseId: null, import: false }]);
+  await w.services.googleClassroom.sync(userId);
+
+  expect((await w.services.courses.list(userId)).length).toBe(before);
+  const [mapping] = await w.db.select().from(googleCourseMappings).where(eq(googleCourseMappings.userId, userId));
+  expect(mapping!.import).toBe(false);
+});
+
+it("imports coursework materials as documents with their links, once", async () => {
+  const userId = await connect("MiraMaterial");
+  courses = [{ id: "g-material", name: "Materials Course", timeZone: "Europe/Berlin" }];
+  workByCourse.set("g-material", [{
+    ...work("g-material", "m-1", "Reading", 1),
+    materials: [
+      { driveFile: { title: "Skript Kapitel 1", alternateLink: "https://drive.example.test/file/1" } },
+      { link: { title: "Artikel", url: "https://example.org/article" } },
+    ],
+  }]);
+  await w.services.googleClassroom.sync(userId);
+
+  const course = (await w.services.courses.list(userId)).find((c) => c.title === "Materials Course")!;
+  const documents = (await w.services.files.list(userId, course.id)).filter((file) => file.folder === "sonstiges");
+  expect(documents).toHaveLength(2);
+  expect(documents.map((file) => file.name).sort()).toEqual(["[Classroom] Reading · Artikel.md", "[Classroom] Reading · Skript Kapitel 1.md"]);
+
+  await w.services.googleClassroom.sync(userId);
+  expect((await w.services.files.list(userId, course.id)).filter((file) => file.folder === "sonstiges")).toHaveLength(2);
+});
+
+it("creates a course from a mapping choice and merges a same-named one", async () => {
+  const userId = await connect("MiraChoice");
+  courses = [{ id: "g-choice", name: "Statistics", timeZone: "Europe/Berlin" }];
+  await w.services.googleClassroom.sync(userId);
+  const first = (await w.services.courses.list(userId)).find((course) => course.title === "Statistics")!;
+  await w.services.googleClassroom.saveMappings(userId, [{ googleCourseId: "g-choice", courseId: null, import: false }]);
+
+  await w.services.googleClassroom.saveMappings(userId, [{ googleCourseId: "g-choice", courseId: null, import: true, create: true }]);
+  expect((await w.services.courses.list(userId)).filter((course) => course.title === "Statistics")).toHaveLength(1);
+  const [mapping] = await w.db.select().from(googleCourseMappings).where(eq(googleCourseMappings.userId, userId));
+  expect(mapping!.courseId).toBe(first.id);
+  expect(mapping!.import).toBe(true);
 });

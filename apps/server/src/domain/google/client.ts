@@ -33,6 +33,15 @@ export interface GoogleCoursework {
   alternateLink?: string;
   updateTime?: string;
   state?: string;
+  /** Attachments and links of the assignment, one of each kind per entry. */
+  materials?: GoogleMaterial[];
+}
+
+export interface GoogleMaterial {
+  driveFile?: { id?: string; title?: string; alternateLink?: string };
+  youtubeVideo?: { id?: string; title?: string; alternateLink?: string };
+  link?: { url?: string; title?: string };
+  form?: { formUrl?: string; title?: string; responseUrl?: string };
 }
 
 export interface GoogleTokens {

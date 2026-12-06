@@ -74,3 +74,40 @@ export function courseworkDeadline(
     notes,
   };
 }
+
+export type MaterialKind = "file" | "video" | "link" | "form";
+export interface MaterialLink {
+  kind: MaterialKind;
+  title: string;
+  url: string | null;
+}
+
+/** The attachments of one coursework item, flattened with their links. */
+export function materialLinks(item: GoogleCoursework): MaterialLink[] {
+  return (item.materials ?? []).flatMap((material): MaterialLink[] => {
+    if (material.driveFile) return [{ kind: "file", title: material.driveFile.title || "Drive file", url: material.driveFile.alternateLink ?? null }];
+    if (material.youtubeVideo) return [{ kind: "video", title: material.youtubeVideo.title || "Video", url: material.youtubeVideo.alternateLink ?? null }];
+    if (material.link) return [{ kind: "link", title: material.link.title || material.link.url || "Link", url: material.link.url ?? null }];
+    if (material.form) return [{ kind: "form", title: material.form.title || "Form", url: material.form.formUrl ?? null }];
+    return [];
+  });
+}
+
+const NAME_BAD = /[\\/:*?"<>|\u0000-\u001f]/g;
+
+/** A document for the course that holds one material and its link. */
+export function materialDocument(item: GoogleCoursework, courseName: string, material: MaterialLink): { name: string; content: string } {
+  const base = `[Classroom] ${item.title} · ${material.title}`.replace(NAME_BAD, "-").trim().slice(0, 140);
+  return {
+    name: `${base}.md`,
+    content: [
+      `# ${material.title}`,
+      "",
+      `From Google Classroom: ${courseName} – ${item.title}`,
+      ...(item.description ? ["", item.description] : []),
+      "",
+      material.url ? `Link: ${material.url}` : "Google gave no link for this material.",
+      "",
+    ].join("\n"),
+  };
+}

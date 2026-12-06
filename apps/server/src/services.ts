@@ -46,6 +46,7 @@ export function buildServices(options: ServiceOptions) {
   const courses = coursesOf(db);
   const notes = notesOf(db);
   const recordings = recordingsOf(db, notes);
+  const files = filesOf(db, options.filesDir);
   const clientId = options.googleClientId ?? "";
   const clientSecret = options.googleClientSecret ?? "";
   const google = options.googleClient ?? googleClient(clientId, clientSecret);
@@ -70,7 +71,7 @@ export function buildServices(options: ServiceOptions) {
       void fileId;
     },
     programs: programsOf(db, options.filesDir),
-    files: filesOf(db, options.filesDir),
+    files,
     planning: planningOf(db),
     calendar: calendarOf(db, options.fetchText),
     keys: keysOf(db),
@@ -82,6 +83,8 @@ export function buildServices(options: ServiceOptions) {
       siteUrl: options.siteUrl,
       appSecret: options.appSecret ?? "",
       courseService: courses,
+      fileService: files,
+      filesDir: options.filesDir,
     }),
     googleEnabled: !!(options.googleClientId && options.googleClientSecret),
   };

@@ -145,6 +145,8 @@ export interface GoogleMappingDraft {
   googleCourseId: string;
   courseId: string | null;
   import: boolean;
+  /** Make a new Study Manager course for it (merged if one has the same name). */
+  create?: boolean;
 }
 
 /** What the settings page needs to show the Classroom connection. */

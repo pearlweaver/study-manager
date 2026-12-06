@@ -46,6 +46,8 @@ it("lists the connected Classroom courses and creates a Study Manager course fro
     expect(listed.data).toMatchObject({ connected: true });
     expect(listed.data.courses[0]).toMatchObject({ googleCourseId: "g-1", name: "Analysis 1" });
 
+    // The sync already made a course; set it private to try the explicit create.
+    await w.services.googleClassroom.saveMappings(mira, [{ googleCourseId: "g-1", courseId: null, import: true }]);
     const created = await call("create_course_from_google", { google_course_id: "g-1" });
     expect(created.error).toBe(false);
     expect(created.data.title).toBe("Analysis 1");

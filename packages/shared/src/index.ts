@@ -166,6 +166,54 @@ export interface GoogleStatus {
   imported: number;
 }
 
+// --- Study notebooks -----------------------------------------------------
+
+export type NotebookSourceKind = "file" | "shared_note" | "private_note" | "text";
+export type NotebookRole = "user" | "assistant";
+
+/** What a notebook looks like in the list. */
+export interface NotebookSummary {
+  id: string;
+  title: string;
+  sourceCount: number;
+  messageCount: number;
+  updatedAt: string;
+}
+
+export interface NotebookSourceSummary {
+  id: string;
+  kind: NotebookSourceKind;
+  title: string;
+  courseId: string | null;
+  createdAt: string;
+}
+
+export interface NotebookMessageView {
+  id: string;
+  role: NotebookRole;
+  content: string;
+  createdAt: string;
+}
+
+/** One notebook with everything in it. */
+export interface NotebookDetail extends NotebookSummary {
+  sources: (NotebookSourceSummary & { content: string })[];
+  messages: NotebookMessageView[];
+}
+
+/** What to import into a notebook. */
+export type NotebookSourceDraft =
+  | { kind: "file"; fileId: string }
+  | { kind: "shared_note"; courseId: string }
+  | { kind: "private_note"; courseId: string }
+  | { kind: "text"; title: string; content: string };
+
+export const notebookMessageDraftSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().trim().min(1).max(20_000),
+});
+export type NotebookMessageDraft = z.infer<typeof notebookMessageDraftSchema>;
+
 // --- Calendar subscriptions ---------------------------------------------
 
 export const feedDraftSchema = z.object({

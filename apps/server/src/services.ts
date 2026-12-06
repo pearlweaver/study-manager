@@ -13,6 +13,7 @@ import { googleClassroomOf } from "./domain/googleClassroom.ts";
 import { googleClient, type GoogleClient } from "./domain/google/client.ts";
 import { inboxOf } from "./domain/inbox.ts";
 import { invitationsOf } from "./domain/invitations.ts";
+import { notebooksOf } from "./domain/notebooks.ts";
 import { notesOf } from "./domain/notes.ts";
 import { recordingsOf } from "./domain/recordings.ts";
 import { keysOf } from "./domain/keys.ts";
@@ -73,6 +74,7 @@ export function buildServices(options: ServiceOptions) {
     programs: programsOf(db, options.filesDir),
     files,
     planning: planningOf(db),
+    notebooks: notebooksOf(db, options.filesDir),
     calendar: calendarOf(db, options.fetchText),
     keys: keysOf(db),
     connectedApps: connectedAppsOf(db),

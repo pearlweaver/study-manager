@@ -28,7 +28,7 @@ Browser / Claude
 
 | Folder | Role |
 |---|---|
-| `domain/` | The domain logic, one file per area (`courses`, `files`, `planning`, `calendar`, `notes`, `flashcards`, `programs`, `recordings`, `inbox` …). Plain functions on the database; **this is where permissions belong** (`access.ts`: roles) |
+| `domain/` | The domain logic, one file per area (`courses`, `files`, `planning`, `calendar`, `notes`, `notebooks`, `flashcards`, `programs`, `recordings`, `inbox` …). Plain functions on the database; **this is where permissions belong** (`access.ts`: roles) |
 | `http/` | Fastify routes that point thinly to `domain/` |
 | `mcp/` | The MCP server: tools that call the same `domain/` logic with the user's permissions |
 | `jobs/` | Scheduled jobs (`scheduler.ts`, `backup.ts`): feeds-refresh and Google Classroom sync run hourly at different minutes (`:17` and `:37`), plus search index, backups and trash |
@@ -36,6 +36,8 @@ Browser / Claude
 | `db/` | Drizzle schema (`schema.ts`) and migrations (`drizzle/`) |
 
 One rule runs through everything: **permissions are checked in `domain/`**, not in the routes. Then they apply to the web app and to MCP alike.
+
+Notebooks are personal: their sources are snapshots (the text extractor in `search/search.ts` is shared with the index) and the chat runs in the browser with the user's own key (`apps/web/src/lib/notebookChat.ts`) – the server stores sources and messages but generates nothing (ADR 0002).
 
 ## Web app (`apps/web/src`)
 

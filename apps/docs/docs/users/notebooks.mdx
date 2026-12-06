@@ -1,0 +1,53 @@
+---
+title: "Notebooks"
+sidebar_position: 12
+description: "Collect material from your courses in a notebook and study it with a chat."
+---
+
+# Notebooks
+
+A **notebook** is your private study workspace: one place for the material of a topic – documents,
+notes and text you paste – and a chat that answers from it. Notebooks are only yours; nobody else in
+your courses sees them.
+
+## Creating a notebook
+
+Open *Notebooks* in the side menu and enter a name under **New notebook**. A notebook keeps its
+sources and its conversation until you delete it (with everything in it).
+
+## Importing material
+
+In a notebook, choose **Add source** and pick one:
+
+- **Course document** – a file from one of your courses (PDF, Word, text). You only see courses you
+  are a member of.
+- **Shared notes or private notes** – the notes of a course, as they are right now.
+- **Pasted text** – anything you paste, e.g. a summary or an exercise sheet from elsewhere.
+
+A source is a **snapshot**: if the document or the notes change later in the course, the notebook
+keeps what it imported. Remove a source to take it out of the notebook; the original file stays in
+its course.
+
+## Chatting about the material
+
+The chat answers from your sources. It runs in your browser with your own API key –
+Study Manager's server runs no AI and never sees your key. Enter the key under the chat; it stays in
+this browser.
+
+Which services you can choose:
+
+- **Groq, OpenAI, Gemini and Claude** – each needs its own API key from that service; the key is kept
+  per service, and the optional model field overrides the default model.
+- **Claude.ai (the web app) and OpenCode** cannot be called by this page. They reach your notebooks
+  through Study Manager's MCP server instead (tools `list_notebooks`, `read_notebook`,
+  `add_notebook_text`, `write_notebook_answer`), once connected as described in
+  [Connect Claude](/users/connect-claude).
+
+- Ask your own question, or pick a **prompt template** (summary, study questions, key terms).
+- The conversation is saved in the notebook, so you can continue later. **Clear chat** deletes it.
+- Answers are not guaranteed to be complete – check important facts against the source, which you can
+  open with **Show**.
+
+Without a key you can still collect sources and read them; only the chat needs one.
+
+See also: [Notes and lecture mode](/users/notes-and-lecture-mode), [Documents](/users/documents).

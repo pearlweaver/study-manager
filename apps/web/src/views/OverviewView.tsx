@@ -5,8 +5,8 @@ import { Link } from "react-router";
 import { Button, Card, Chip, EmptyState, Illustration, LinkButton, List, ListRow, Notice, PageSkeleton, SearchButton, SectionHeader, type Tone } from "@study/ui";
 import { DeadlineRow, TaskRow, deadlineOpen } from "../components/Agenda";
 import { CourseCard } from "../components/CourseCard";
-import { ConfirmDialog } from "../components/Dialog";
 import { NewCourseDialog } from "../components/NewCourseDialog";
+import { RemoveCourseDialog } from "../components/RemoveCourseDialog";
 import { t, errorMessage, formatLongDate, formatTime, semesterName, semesterOf, today } from "../i18n";
 import { api, type CalendarItem, type Course, type CourseProgress, type Deadline, type Task, type WorkItem } from "../lib/api";
 import { emitChanged, openPalette, useChanged } from "../lib/events";
@@ -302,20 +302,7 @@ export function OverviewView() {
           }}
         />
       )}
-      {removing && (
-        <ConfirmDialog
-          title={removing.role === "owner" ? t.overview.deleteSubject.replace(" …", "") : t.overview.leave}
-          text={removing.role === "owner" ? t.course.deleteConfirm(removing.title) : t.course.leaveConfirm(removing.title)}
-          confirm={removing.role === "owner" ? t.common.delete : t.members.leave}
-          danger
-          onClose={() => setRemoving(null)}
-          onConfirm={async () => {
-            if (removing.role === "owner") await api.deleteCourse(removing.id);
-            else await api.removeMember(removing.id, me!.id);
-            await reloadCourses();
-          }}
-        />
-      )}
+      {removing && <RemoveCourseDialog course={removing} onClose={() => setRemoving(null)} onDone={reloadCourses} />}
     </div>
   );
 }

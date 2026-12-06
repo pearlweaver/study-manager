@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, Card, SectionHeader } from "@study/ui";
 import { deadlineOpen } from "../components/Agenda";
 import { NewCourseDialog } from "../components/NewCourseDialog";
+import { RemoveCourseDialog } from "../components/RemoveCourseDialog";
 import { formatDateTime, t, semesterName, semesterOf, today } from "../i18n";
 import { api, type Course, type CourseProgress, type Deadline } from "../lib/api";
 import { useGo } from "../lib/motion";
@@ -33,7 +34,7 @@ export function SubjectsView() {
     void api.dueCards().then(setDue, () => {});
   }, [load]);
 
-  const remove = (course: Course) => go(`/fach/${course.id}?tab=mitglieder`);
+  const [removing, setRemoving] = useState<Course | null>(null);
   const current = semesterOf();
   const semesters = [current, ...[...new Set(courses.map((c) => c.semester))].filter((s) => s !== current).sort().reverse()];
 
@@ -61,7 +62,7 @@ export function SubjectsView() {
               deadlines={deadlines}
               due={due}
               onChanged={reloadCourses}
-              onRemove={remove}
+              onRemove={setRemoving}
               onCreate={semester === current ? () => setCreating(true) : undefined}
             />
           </section>
@@ -90,6 +91,16 @@ export function SubjectsView() {
             ))}
           </div>
         </section>
+      )}
+      {removing && (
+        <RemoveCourseDialog
+          course={removing}
+          onClose={() => setRemoving(null)}
+          onDone={async () => {
+            await reloadCourses();
+            await load();
+          }}
+        />
       )}
       {creating && (
         <NewCourseDialog

@@ -58,21 +58,31 @@ export function passages(text: string): string[] {
   return result.filter((p) => p.length > 20);
 }
 
+/** The text of a document by page; null for kinds that have none. */
+export async function documentPages(filesDir: string, file: typeof files.$inferSelect): Promise<{ page: number | null; text: string }[] | null> {
+  const path = join(filesDir, file.path);
+  if (file.mime === "application/pdf" || /\.pdf$/i.test(file.name)) {
+    return (await pdfPages(path)).map((text, i) => ({ page: i + 1, text }));
+  }
+  if (isWord(file)) {
+    return [{ page: null, text: (await mammoth.extractRawText({ path })).value }];
+  }
+  if (/^text\//.test(file.mime) || /\.(md|markdown|txt|tex)$/i.test(file.name)) {
+    return [{ page: null, text: await readFile(path, "utf8") }];
+  }
+  return null;
+}
+
+/** The whole text of a document, page markers included; null for kinds that have none. */
+export async function fileText(filesDir: string, file: typeof files.$inferSelect): Promise<string | null> {
+  const pages = await documentPages(filesDir, file);
+  if (!pages) return null;
+  if (pages.length === 1) return pages[0]!.text;
+  return pages.map(({ page, text }) => (page ? `--- Page ${page} ---\n${text}` : text)).join("\n\n");
+}
+
 export function searchOf(db: Db, embedder: Embedder, filesDir: string) {
-  /** The text of a document by page; null for kinds that have none. */
-  const pagesOf = async (file: typeof files.$inferSelect): Promise<{ page: number | null; text: string }[] | null> => {
-    const path = join(filesDir, file.path);
-    if (file.mime === "application/pdf" || /\.pdf$/i.test(file.name)) {
-      return (await pdfPages(path)).map((text, i) => ({ page: i + 1, text }));
-    }
-    if (isWord(file)) {
-      return [{ page: null, text: (await mammoth.extractRawText({ path })).value }];
-    }
-    if (/^text\//.test(file.mime) || /\.(md|markdown|txt|tex)$/i.test(file.name)) {
-      return [{ page: null, text: await readFile(path, "utf8") }];
-    }
-    return null;
-  };
+  const pagesOf = (file: typeof files.$inferSelect) => documentPages(filesDir, file);
 
   /** Reciprocal rank fusion of a search by meaning and one by words (k = 60). */
   const findPassages = async (courseIds: string[], query: string, limit: number): Promise<SearchHit[]> => {

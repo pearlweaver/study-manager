@@ -1,5 +1,23 @@
 // The backend, as the web app calls it. Every call carries the session token.
-import type { CourseDraft, CourseRole, DeadlineDraft, FeedDraft, FileFolder, GoogleMappingDraft, GoogleStatus, Locale, ModuleData, ProgramDraft, TaskDraft } from "@study/shared";
+import type {
+  CourseDraft,
+  CourseRole,
+  DeadlineDraft,
+  FeedDraft,
+  FileFolder,
+  GoogleMappingDraft,
+  GoogleStatus,
+  Locale,
+  ModuleData,
+  NotebookDetail,
+  NotebookMessageDraft,
+  NotebookMessageView,
+  NotebookSourceDraft,
+  NotebookSourceSummary,
+  NotebookSummary,
+  ProgramDraft,
+  TaskDraft,
+} from "@study/shared";
 import { accessToken } from "./auth";
 
 export class ApiError extends Error {
@@ -497,6 +515,16 @@ export const api = {
   refreshFeed: (id: string) => post(`/api/feeds/${id}/refresh`),
   series: () => get<Series[]>("/api/series"),
   assignSeries: (feedId: string, title: string, courseId: string | null) => put("/api/series", { feedId, title, courseId }),
+
+  notebooks: () => get<NotebookSummary[]>("/api/notebooks"),
+  createNotebook: (title: string) => post<NotebookSummary>("/api/notebooks", { title }),
+  notebook: (id: string) => get<NotebookDetail>(`/api/notebooks/${id}`),
+  renameNotebook: (id: string, title: string) => patch<NotebookSummary>(`/api/notebooks/${id}`, { title }),
+  deleteNotebook: (id: string) => del(`/api/notebooks/${id}`),
+  addNotebookSource: (id: string, draft: NotebookSourceDraft) => post<NotebookSourceSummary>(`/api/notebooks/${id}/sources`, draft),
+  removeNotebookSource: (id: string, sourceId: string) => del(`/api/notebooks/${id}/sources/${sourceId}`),
+  addNotebookMessage: (id: string, message: NotebookMessageDraft) => post<NotebookMessageView>(`/api/notebooks/${id}/messages`, message),
+  clearNotebookMessages: (id: string) => del(`/api/notebooks/${id}/messages`),
 
   googleStart: () => get<{ url: string }>("/api/integrations/google/start"),
   googleStatus: () => get<GoogleStatus>("/api/integrations/google/status"),

@@ -110,6 +110,7 @@ export function AppSidebar() {
         <NavItem icon="calendar" label={t.nav.planning} href="/planung" linkAs={Link} active={pathname === "/planung"} />
         <NavItem icon="checklist" label={t.nav.todos} href="/todos" linkAs={Link} active={pathname === "/todos"} badge={tasks} />
         <NavItem icon="bell" label={t.nav.notifications} href="/benachrichtigungen" linkAs={Link} active={pathname === "/benachrichtigungen"} badge={unread} />
+        <NavItem icon="note" label={t.nav.notebooks} href="/notebooks" linkAs={Link} active={pathname.startsWith("/notebooks")} />
         <NavItem icon="search" label={t.nav.search} shortcut="⌘K" onClick={openPalette} />
       </NavSection>
       <NavSection title={semesterName(current)}>

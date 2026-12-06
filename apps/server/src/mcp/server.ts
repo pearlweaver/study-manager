@@ -401,6 +401,38 @@ export function mcpServer(services: Services, identity: Identity): McpServer {
     },
   );
 
+  // --- Notebooks ----------------------------------------------------------
+
+  tool(
+    "list_notebooks",
+    "The user's private study notebooks with their number of sources and messages.",
+    {},
+    () => services.notebooks.list(user),
+    true,
+  );
+
+  tool(
+    "read_notebook",
+    "Everything in one notebook: its sources with their text and the saved conversation.",
+    { notebook_id: z.string().uuid() },
+    ({ notebook_id }) => services.notebooks.get(user, notebook_id),
+    true,
+  );
+
+  tool(
+    "add_notebook_text",
+    "Adds text as a source to a notebook, e.g. a summary you wrote. It is a snapshot; the original stays untouched. Ask the user before changing their notebook material.",
+    { notebook_id: z.string().uuid(), title: z.string().min(1).max(200), content: z.string().min(1).max(200_000) },
+    ({ notebook_id, title, content }) => services.notebooks.addSource(user, notebook_id, { kind: "text", title, content }),
+  );
+
+  tool(
+    "write_notebook_answer",
+    "Writes your answer into a notebook's conversation as the assistant, so the user finds it there later. Read the notebook first.",
+    { notebook_id: z.string().uuid(), content: z.string().min(1).max(20_000) },
+    ({ notebook_id, content }) => services.notebooks.addMessage(user, notebook_id, { role: "assistant", content }),
+  );
+
   // --- Google Classroom ---------------------------------------------------
 
   tool(

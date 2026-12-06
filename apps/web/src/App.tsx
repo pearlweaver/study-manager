@@ -21,6 +21,8 @@ const CourseView = lazy(() => import("./views/CourseView").then((m) => ({ defaul
 const PlanningView = lazy(() => import("./views/PlanningView").then((m) => ({ default: m.PlanningView })));
 const SettingsView = lazy(() => import("./views/SettingsView").then((m) => ({ default: m.SettingsView })));
 const AdminView = lazy(() => import("./views/AdminView").then((m) => ({ default: m.AdminView })));
+const NotebooksView = lazy(() => import("./views/NotebooksView").then((m) => ({ default: m.NotebooksView })));
+const NotebookView = lazy(() => import("./views/NotebookView").then((m) => ({ default: m.NotebookView })));
 
 export function App() {
   return (
@@ -95,6 +97,8 @@ function SignedIn() {
             <Route path="/planung" element={<PlanningView />} />
             <Route path="/todos" element={<TodosView />} />
             <Route path="/benachrichtigungen" element={<NotificationsView />} />
+            <Route path="/notebooks" element={<NotebooksView />} />
+            <Route path="/notebooks/:id" element={<NotebookView />} />
             {/* Degree programmes moved into the settings; old links still lead there. */}
             <Route path="/studiengaenge/*" element={<ProgramsMoved />} />
             <Route path="/einstellungen/*" element={<SettingsView />} />

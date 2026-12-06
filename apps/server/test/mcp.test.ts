@@ -31,6 +31,20 @@ async function claude(userId: string) {
 }
 
 describe("Claude through MCP", () => {
+  it("reads and writes a notebook", async () => {
+    const alex = await w.user("Alex");
+    const { call } = await claude(alex);
+    const notebook = await w.services.notebooks.create(alex, "MCP-Heft");
+
+    await call("add_notebook_text", { notebook_id: notebook.id, title: "Zusammenfassung", content: "Ein Grenzwert beschreibt das Verhalten einer Folge." });
+    await call("write_notebook_answer", { notebook_id: notebook.id, content: "Kurz: ein Grenzwert ist der Wert, dem die Folge nahekommt." });
+    const read = await call("read_notebook", { notebook_id: notebook.id });
+    expect(read.data.sources[0]).toMatchObject({ title: "Zusammenfassung" });
+    expect(read.data.sources[0].content).toContain("Grenzwert");
+    expect(read.data.messages[0]).toMatchObject({ role: "assistant" });
+    expect((await call("list_notebooks")).data.map((n: { title: string }) => n.title)).toContain("MCP-Heft");
+  });
+
   it("imports a handbook: reads it page by page and submits modules in batches", async () => {
     const alex = await w.user("Alex");
     const { client, call } = await claude(alex);

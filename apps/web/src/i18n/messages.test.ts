@@ -17,6 +17,18 @@ describe("i18n settings", () => {
     expect(keysDeep(en.settings)).toEqual(keysDeep(de.settings));
   });
 
+  it("has the same notebook keys in en and de", () => {
+    expect(keysDeep(en.notebooks)).toEqual(keysDeep(de.notebooks));
+  });
+
+  it("has notebook strings", () => {
+    const notebooks = en.notebooks as Record<string, unknown>;
+    for (const key of ["title", "text", "new", "name", "create", "empty", "emptyText", "open", "rename", "delete", "deleteConfirm", "back", "sourcesTitle", "addSource", "chatTitle", "send", "clearChat", "aiKey", "noKey", "emptyAnswer", "copy"]) {
+      expect(typeof notebooks[key]).toBe("string");
+      expect((notebooks[key] as string).length).toBeGreaterThan(0);
+    }
+  });
+
   it("has googleClassroom strings", () => {
     const google = (en.settings as Record<string, unknown>).googleClassroom as Record<string, unknown> | undefined;
     expect(google).toBeTruthy();

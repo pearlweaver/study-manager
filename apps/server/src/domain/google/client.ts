@@ -42,7 +42,8 @@ export interface GoogleCoursework {
 }
 
 export interface GoogleMaterial {
-  driveFile?: { id?: string; title?: string; alternateLink?: string };
+  /** Google wraps the Drive file once more, with the sharing mode beside it. */
+  driveFile?: { driveFile?: { id?: string; title?: string; alternateLink?: string }; shareMode?: string };
   youtubeVideo?: { id?: string; title?: string; alternateLink?: string };
   link?: { url?: string; title?: string };
   form?: { formUrl?: string; title?: string; responseUrl?: string };

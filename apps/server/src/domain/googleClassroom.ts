@@ -123,7 +123,7 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
       );
       for (const item of itemsByCourse.get(mapping.googleCourseId) ?? []) {
         for (const material of item.materials ?? []) {
-          const drive = material.driveFile;
+          const drive = material.driveFile?.driveFile;
           if (!drive?.id) continue;
           const file = await options.client.downloadFile(accessToken, drive.id);
           const name = materialFileName(drive.title || file.name, file.mime);

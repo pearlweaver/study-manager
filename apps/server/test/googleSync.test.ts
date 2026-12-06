@@ -476,7 +476,8 @@ it("imports the files attached to coursework into the course, once", async () =>
   workByCourse.set("g-material", [{
     ...work("g-material", "m-1", "Reading", 1),
     materials: [
-      { driveFile: { id: "drive-1", title: "Skript Kapitel 1", alternateLink: "https://drive.example.test/file/1" } },
+      // The shape Google sends: the Drive file sits inside driveFile, with a share mode.
+      { driveFile: { driveFile: { id: "drive-1", title: "Skript Kapitel 1", alternateLink: "https://drive.example.test/file/1" }, shareMode: "VIEW" } },
       { link: { title: "Artikel", url: "https://example.org/article" } },
     ],
   }]);

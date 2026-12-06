@@ -24,13 +24,21 @@ Google course names rarely match Study Manager course names exactly, so take a l
 
 Press **Save**. You can change a choice later; deadlines already imported move with the course. Deadlines you created yourself are never changed or removed.
 
-If no Study Manager course fits, choose **Create course** next to the Google course: Study Manager creates a course with the Google course's name in the current semester, makes you its owner and maps it at once. Your Claude can do the same through MCP (`create_course_from_google`).
+New Google courses are handled automatically: if you already have a Study Manager course with exactly the same name, the deadlines go there; otherwise Study Manager creates a course for it in the current semester (you become its owner) and maps it. You can change every choice:
+
+- Choose a **Study Manager course** to merge the deadlines into it.
+- Choose **Create new course** to make one named after the Google course.
+- Choose **Private (only me)** or **Don't import** to leave the course out.
+
+Your Claude can create a course from a Google one too, through MCP (`create_course_from_google`).
 
 ## Where the deadlines appear
 
 Imported deadlines look like other deadlines: in *Today*, in *Todos*, on the course overview, in the week and month planner, and in the calendar subscription link you use on your phone. You can tick them off for yourself. The note of an imported deadline has the link to the assignment in Google Classroom.
 
 Imported deadlines are **read-only** in Study Manager. Change a due date in Google Classroom and press **Sync now** (or wait for the next import); Study Manager does not send changes back.
+
+The attachments of your assignments are added to the mapped course as small documents in *Other*: title, description and the link of the material. Study Manager cannot download the files themselves – that needs further Google permissions – so open the link in the document to read the file in Google. Only courses in which you may add documents receive them.
 
 ## Automatic import and Sync now
 

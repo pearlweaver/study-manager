@@ -16,6 +16,7 @@ const client: GoogleClient = {
   listCoursework: async () => [],
   revoke: async () => {},
   downloadFile: async () => ({ name: "Material", mime: "application/pdf", bytes: new Uint8Array([37, 80, 68, 70]) }),
+  listSubmissions: async () => [],
 };
 
 async function connected() {

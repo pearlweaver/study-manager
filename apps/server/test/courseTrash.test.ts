@@ -77,6 +77,7 @@ it("detaches the classroom mapping when its course is deleted", async () => {
     listCoursework: async () => [],
     revoke: async () => {},
     downloadFile: async () => ({ name: "Material", mime: "application/pdf", bytes: new Uint8Array([37, 80, 68, 70]) }),
+  listSubmissions: async () => [],
   };
   const w = await world({}, { googleClient: client, googleClientId: "test-client-id", googleClientSecret: "test-client-secret", appSecret: "test-app-secret-at-least-32-characters" });
   try {

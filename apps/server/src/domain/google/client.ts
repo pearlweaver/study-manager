@@ -41,6 +41,16 @@ export interface GoogleCoursework {
   materials?: GoogleMaterial[];
 }
 
+/** The signed-in student's work for one coursework item. */
+export interface GoogleSubmission {
+  id: string;
+  courseId: string;
+  courseWorkId: string;
+  userId?: string;
+  /** `NEW`, `CREATED`, `TURNED_IN`, `RETURNED`, `RECLAIMED_BY_STUDENT`. */
+  state?: string;
+}
+
 export interface GoogleMaterial {
   /** Google wraps the Drive file once more, with the sharing mode beside it. */
   driveFile?: { driveFile?: { id?: string; title?: string; alternateLink?: string }; shareMode?: string };
@@ -71,6 +81,7 @@ export interface GoogleClient {
   listCoursework(accessToken: string, courseId: string): Promise<GoogleCoursework[]>;
   revoke(accessToken: string): Promise<void>;
   downloadFile(accessToken: string, fileId: string): Promise<GoogleFile>;
+  listSubmissions(accessToken: string, courseId: string, courseworkId: string): Promise<GoogleSubmission[]>;
 }
 
 /** `code` is the Google error (`invalid_grant`) or, failing that, a status name. */
@@ -239,6 +250,15 @@ export function googleClient(
         `/courses/${encodeURIComponent(courseId)}/courseWork`,
         new URLSearchParams({ courseWorkStates: "PUBLISHED" }),
         "courseWork",
+        accessToken,
+      );
+    },
+
+    listSubmissions(accessToken, courseId, courseworkId) {
+      return paginate<GoogleSubmission>(
+        `/courses/${encodeURIComponent(courseId)}/courseWork/${encodeURIComponent(courseworkId)}/studentSubmissions`,
+        new URLSearchParams({ userId: "me" }),
+        "studentSubmissions",
         accessToken,
       );
     },

@@ -40,6 +40,8 @@ let refreshTokens: GoogleTokens | null = null;
 let refreshGate: Promise<void> | null = null;
 let refreshCalls = 0;
 let courseworkGate: Promise<void> | null = null;
+/** Submission state by coursework id, as Google reports it. */
+let submitted = new Map<string, string>();
 
 const client: GoogleClient = {
   authorizeUrl: vi.fn((state: string) => `https://accounts.example.test/auth?state=${encodeURIComponent(state)}`),
@@ -56,6 +58,10 @@ const client: GoogleClient = {
     return workByCourse.get(courseId) ?? [];
   }),
   revoke: vi.fn(async () => {}),
+  listSubmissions: vi.fn(async (_accessToken: string, _courseId: string, courseworkId: string) => {
+    const state = submitted.get(courseworkId);
+    return state ? [{ id: `sub-${courseworkId}`, courseId: _courseId, courseWorkId: courseworkId, state }] : [];
+  }),
   downloadFile: vi.fn(async () => ({ name: "Skript Kapitel 1", mime: "application/pdf", bytes: new Uint8Array([37, 80, 68, 70]) })),
 };
 
@@ -81,6 +87,7 @@ beforeEach(() => {
   refreshGate = null;
   refreshCalls = 0;
   courseworkGate = null;
+  submitted = new Map();
   vi.mocked(client.listCourses).mockClear();
   vi.mocked(client.listCoursework).mockClear();
   vi.mocked(client.refresh).mockClear();
@@ -503,4 +510,23 @@ it("creates a course from a mapping choice and merges a same-named one", async (
   const [mapping] = await w.db.select().from(googleCourseMappings).where(eq(googleCourseMappings.userId, userId));
   expect(mapping!.courseId).toBe(first.id);
   expect(mapping!.import).toBe(true);
+});
+
+it("marks a deadline done when the assignment is submitted and never unmarks it", async () => {
+  const userId = await connect("MiraSubmit");
+  courses = [{ id: "g-submit", name: "Submitted Course", timeZone: "Europe/Berlin" }];
+  workByCourse.set("g-submit", [work("g-submit", "s-1", "Sheet 1"), work("g-submit", "s-2", "Sheet 2")]);
+  submitted.set("s-1", "TURNED_IN");
+  await w.services.googleClassroom.sync(userId);
+
+  const rows = await imported(userId);
+  const sheet1 = rows.find((row) => row.title === "Sheet 1")!;
+  const sheet2 = rows.find((row) => row.title === "Sheet 2")!;
+  expect(await doneMarks(sheet1.id)).toHaveLength(1);
+  expect(await doneMarks(sheet2.id)).toHaveLength(0);
+
+  // A tick the user set themselves survives while nothing was submitted.
+  await w.services.planning.setDeadlineDone(userId, sheet2.id, true);
+  await w.services.googleClassroom.sync(userId);
+  expect(await doneMarks(sheet2.id)).toHaveLength(1);
 });

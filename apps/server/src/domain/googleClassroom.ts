@@ -9,6 +9,7 @@ import type { Db } from "../db/client.ts";
 import {
   courses,
   courseMembers,
+  deadlineDone,
   deadlines,
   files,
   googleConnections,
@@ -197,7 +198,7 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
 
       const mappings = await db.select().from(googleCourseMappings).where(eq(googleCourseMappings.userId, userId));
       const courseById = new Map(googleCourses.map((course) => [course.id, course]));
-      const planned = new Map<string, { googleCourseId: string; item: GoogleCoursework; draft: DeadlineDraft }>();
+      const planned = new Map<string, { googleCourseId: string; item: GoogleCoursework; draft: DeadlineDraft; submitted: boolean }>();
       const itemsByCourse = new Map<string, GoogleCoursework[]>();
       for (const mapping of mappings) {
         const course = courseById.get(mapping.googleCourseId);
@@ -214,10 +215,15 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
             const details = parsed.error.issues.map((issue) => issue.message).join("; ");
             throw new Error(`Invalid Google Classroom coursework ${course.id}/${item.id}: ${details}`);
           }
+          // Handed in means done; anything else leaves the deadline as it is,
+          // so a tick the user set themselves is never removed.
+          const submissions = await options.client.listSubmissions(accessToken, mapping.googleCourseId, item.id);
+          const submitted = submissions.some((submission) => submission.state === "TURNED_IN" || submission.state === "RETURNED");
           planned.set(key(mapping.googleCourseId, item.id), {
             googleCourseId: mapping.googleCourseId,
             item,
             draft: parsed.data,
+            submitted,
           });
         }
       }
@@ -281,6 +287,9 @@ export function googleClassroomOf(db: Db, options: GoogleClassroomOptions) {
               googleUpdatedAt: linkValues.googleUpdatedAt,
             },
           });
+          if (plannedItem.submitted) {
+            await tx.insert(deadlineDone).values({ deadlineId, userId }).onConflictDoNothing();
+          }
           imported++;
         }
         for (const link of existingLinks) {

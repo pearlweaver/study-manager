@@ -36,6 +36,7 @@ const client: GoogleClient = {
     revoked.push(token);
   }),
   downloadFile: async () => ({ name: "Material", mime: "application/pdf", bytes: new Uint8Array([37, 80, 68, 70]) }),
+  listSubmissions: async () => [],
 };
 
 let w: Awaited<ReturnType<typeof world>>;

@@ -62,13 +62,16 @@ it("posts the stored refresh token to the token endpoint", async () => {
   expect(body.get("refresh_token")).toBe("stored-refresh");
 });
 
-it("exchanges codes, lists coursework and revokes at the fixed endpoints", async () => {
+it("exchanges codes, lists coursework, submissions and revokes at the fixed endpoints", async () => {
   const mock = vi.fn(async (url: string | URL | Request) => {
     const target = String(url);
     if (target === "https://oauth2.googleapis.com/token") {
       return jsonResponse({ access_token: "exchanged", refresh_token: "fresh-refresh" });
     }
     if (target === "https://oauth2.googleapis.com/revoke") return jsonResponse({});
+    if (target.includes("/studentSubmissions")) {
+      return jsonResponse({ studentSubmissions: [{ id: "sub-1", courseId: "course/1", courseWorkId: "work-1", state: "TURNED_IN" }] });
+    }
     return jsonResponse({ courseWork: [{ id: "work-1", courseId: "course/1", title: "Exercise 1" }] });
   });
   const client = googleClient("test-id", "test-secret", mock as unknown as typeof fetch);
@@ -83,8 +86,14 @@ it("exchanges codes, lists coursework and revokes at the fixed endpoints", async
   expect(mock.mock.calls[1]![0]).toBe(
     "https://classroom.googleapis.com/v1/courses/course%2F1/courseWork?courseWorkStates=PUBLISHED",
   );
+  expect(await client.listSubmissions("token", "course/1", "work-1")).toEqual([
+    { id: "sub-1", courseId: "course/1", courseWorkId: "work-1", state: "TURNED_IN" },
+  ]);
+  expect(mock.mock.calls[2]![0]).toBe(
+    "https://classroom.googleapis.com/v1/courses/course%2F1/courseWork/work-1/studentSubmissions?userId=me",
+  );
   expect(await client.revoke("token")).toBeUndefined();
-  expect(mock.mock.calls[2]![0]).toBe("https://oauth2.googleapis.com/revoke");
+  expect(mock.mock.calls[3]![0]).toBe("https://oauth2.googleapis.com/revoke");
 });
 
 it("rejects a token response without an access token", async () => {
